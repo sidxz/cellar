@@ -189,6 +189,9 @@ class ProtocolFormModel(Base, EntityModelMixin, WorkspaceIdMixin, VersionMixin):
     readout_templates: Mapped[list] = mapped_column(JSONB, nullable=False)
     condition_templates: Mapped[list | None] = mapped_column(JSONB)
     ontology_defaults: Mapped[list | None] = mapped_column(JSONB)
+    transition_templates: Mapped[list] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb"), default=list
+    )
 
     __table_args__ = (
         Index("ix_protocol_form_ws", "workspace_id"),

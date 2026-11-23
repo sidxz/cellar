@@ -17,6 +17,7 @@ from cellar.domain.workspace_config.protocol_form import (
     ProtocolFormCondition,
     ProtocolFormOntologyDefault,
     ProtocolFormReadout,
+    ProtocolFormTransition,
 )
 from cellar.domain.workspace_config.repository import (
     ProtocolCategoryRepository,
@@ -36,6 +37,7 @@ class CreateProtocolFormCommand(Command):
     readout_templates: list[dict] = field(default_factory=list)
     condition_templates: list[dict] | None = None
     ontology_defaults: list[dict] | None = None
+    transition_templates: list[dict] = field(default_factory=list)
 
 
 class CreateProtocolForm:
@@ -114,6 +116,9 @@ class CreateProtocolForm:
                 readout_templates=readouts,
                 condition_templates=conditions,
                 ontology_defaults=ontology_defaults,
+                transition_templates=[
+                    ProtocolFormTransition.from_dict(t) for t in input.transition_templates
+                ],
             )
             if form.is_default:
                 # Bulk UPDATE first: it runs before the new row is flushed.

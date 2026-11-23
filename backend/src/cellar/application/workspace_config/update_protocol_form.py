@@ -18,6 +18,7 @@ from cellar.domain.workspace_config.protocol_form import (
     ProtocolFormCondition,
     ProtocolFormOntologyDefault,
     ProtocolFormReadout,
+    ProtocolFormTransition,
 )
 from cellar.domain.workspace_config.repository import (
     ProtocolCategoryRepository,
@@ -38,6 +39,7 @@ class UpdateProtocolFormCommand(Command):
     readout_templates: list[dict] | object | None = UNSET
     condition_templates: list[dict] | object | None = UNSET
     ontology_defaults: list[dict] | object | None = UNSET
+    transition_templates: list[dict] | object | None = UNSET
 
 
 class UpdateProtocolForm:
@@ -106,6 +108,12 @@ class UpdateProtocolForm:
                     ]
                 else:
                     update_kwargs["readout_templates"] = None
+
+            if input.transition_templates is not UNSET:
+                update_kwargs["transition_templates"] = [
+                    ProtocolFormTransition.from_dict(t)
+                    for t in input.transition_templates or []  # type: ignore[attr-defined]
+                ]
 
             if input.condition_templates is not UNSET:
                 if input.condition_templates:

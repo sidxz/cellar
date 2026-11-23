@@ -12,6 +12,7 @@ from cellar.domain.workspace_config.protocol_form import (
     ProtocolForm,
     ProtocolFormCreated,
     ProtocolFormReadout,
+    ProtocolFormTransition,
     ProtocolFormUpdated,
 )
 
@@ -215,7 +216,10 @@ class TestFormCurves:
 
         for spec in DEFAULT_PROTOCOL_FORMS:
             ProtocolForm.create(
-                workspace_id=ws_id, name=spec.name, readout_templates=list(spec.readouts)
+                workspace_id=ws_id,
+                name=spec.name,
+                readout_templates=list(spec.readouts),
+                transition_templates=list(spec.transitions),
             )
 
     def test_refuses_a_y_readout_that_is_not_in_the_form(self, ws_id: uuid.UUID) -> None:
@@ -275,3 +279,67 @@ class TestFormCurves:
             ],
         )
         assert len(form.readout_templates) == 2
+
+
+# ---------------------------------------------------------------------------
+# Transition templates (thermal shift)
+# ---------------------------------------------------------------------------
+
+
+def _transition(**over: object) -> ProtocolFormTransition:
+    args: dict[str, object] = {
+        "window": "Unfolding",
+        "channel_key": "ratio",
+        "low": 20.0,
+        "high": 95.0,
+        "measures": ("tm", "delta_tm"),
+    }
+    return ProtocolFormTransition(**(args | over))  # type: ignore[arg-type]
+
+
+class TestTransitionTemplates:
+    @pytest.mark.parametrize(
+        "over",
+        [
+            {"window": " "},
+            {"channel_key": ""},
+            {"low": 95.0, "high": 20.0},
+            {"low": 60.0, "high": 60.0},
+            {"high": float("inf")},
+            {"measures": ()},
+            {"measures": ("tm", "tm")},
+            {"measures": ("max_delta_tm",)},
+        ],
+    )
+    def test_a_bad_transition_is_refused(self, over: dict[str, object]) -> None:
+        with pytest.raises(ValidationError):
+            _transition(**over)
+
+    def test_a_form_with_only_a_transition_is_valid(self, ws_id: uuid.UUID) -> None:
+        form = ProtocolForm.create(
+            workspace_id=ws_id, name="Thermal shift", transition_templates=[_transition()]
+        )
+        assert (form.readout_templates, form.transition_templates) == ([], [_transition()])
+
+    def test_a_form_with_neither_is_refused(self, ws_id: uuid.UUID) -> None:
+        with pytest.raises(ValidationError, match="readout or transition"):
+            ProtocolForm.create(workspace_id=ws_id, name="Empty")
+
+    def test_update_without_transitions_keeps_them(self, ws_id: uuid.UUID) -> None:
+        form = ProtocolForm.create(
+            workspace_id=ws_id, name="Thermal shift", transition_templates=[_transition()]
+        )
+        form.update(name="Thermal shift (ΔTm)")
+        assert form.transition_templates == [_transition()]
+
+    def test_update_may_drop_readouts_while_a_transition_remains(self, ws_id: uuid.UUID) -> None:
+        form = ProtocolForm.create(
+            workspace_id=ws_id,
+            name="Thermal shift",
+            readout_templates=[_readout()],
+            transition_templates=[_transition()],
+        )
+        form.update(readout_templates=[])
+        assert form.readout_templates == []
+        with pytest.raises(ValidationError, match="readout or transition"):
+            form.update(transition_templates=[])

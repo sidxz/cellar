@@ -135,6 +135,7 @@ class CreateProtocolCategory:
                             readout_templates=f.readout_templates,
                             condition_templates=f.condition_templates or None,
                             ontology_defaults=f.ontology_defaults or None,
+                            transition_templates=f.transition_templates or None,
                         )
                     )
             events = await self._uow.commit()

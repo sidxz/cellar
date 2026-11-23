@@ -7,18 +7,21 @@ import pytest
 from cellar.application.screening._dose_response_config_serde import (
     deserialize_dose_response_config,
 )
+from cellar.application.screening.transition_readouts import TransitionSpec, transition_readouts
 from cellar.domain.screening_assay.enums import (
     ConditionDataType,
     ProtocolType,
     ReadoutDataType,
     ReadoutNormalization,
 )
+from cellar.domain.screening_assay.melt_window import MeltMeasure
 from cellar.domain.screening_assay.protocol import (
     ConditionDefinition,
     Protocol,
     ReadoutDefinition,
     is_reserved_readout_name,
 )
+from cellar.domain.shared.enums import ConcentrationUnit
 from cellar.domain.shared.protocol_naming import DEFAULT_CATEGORY_PATTERNS
 from cellar.domain.shared.units import COMMON_UNITS, canonical_unit
 from cellar.domain.workspace_config.default_protocol_forms import DEFAULT_PROTOCOL_FORMS
@@ -77,6 +80,15 @@ def test_each_form_builds_a_valid_protocol(form):
         )
         for r in form.readouts
     ]
+    for t in form.transitions:
+        readouts += transition_readouts(
+            TransitionSpec(
+                t.window, t.channel_key, t.low, t.high, tuple(MeltMeasure(m) for m in t.measures)
+            ),
+            protocol_id=pid,
+            dose_unit=ConcentrationUnit.UM,
+            first_order=len(readouts),
+        )
     Protocol.create(
         workspace_id=uuid.uuid4(),
         name="x",
@@ -107,3 +119,11 @@ def test_each_form_builds_a_valid_protocol(form):
             if cfg.get("y_normalization"):
                 assert y.normalization == cfg["y_normalization"]
         by_name[r.name] = r
+
+
+def test_thermal_shift_form_sets_up_an_unfolding_transition():
+    (form,) = [f for f in DEFAULT_PROTOCOL_FORMS if f.name == "Thermal shift (ΔTm)"]
+    assert form.readouts == ()
+    assert [(t.window, t.channel_key, t.low, t.high, t.measures) for t in form.transitions] == [
+        ("Unfolding", "ratio", 20.0, 95.0, ("tm", "delta_tm"))
+    ]
