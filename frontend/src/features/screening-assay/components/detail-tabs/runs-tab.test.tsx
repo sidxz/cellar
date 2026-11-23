@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Protocol, Run } from "../../types";
@@ -162,4 +162,24 @@ describe("RunsTab Compare curves", () => {
       expect(positionCalls.every((c) => c[2] === false)).toBe(true);
     },
   );
+});
+
+describe("RunsTab with no runs", () => {
+  it("offers New run in its empty state", () => {
+    const onNewRun = vi.fn();
+    render(
+      <RunsTab
+        protocol={protocol(false)}
+        protocolId="p1"
+        onCompareCurves={vi.fn()}
+        onNewRun={onNewRun}
+      />,
+    );
+    const empty = gridProps.at(-1)?.emptyState as ReactElement<{
+      action?: { label: string; onClick: () => void };
+    }>;
+    expect(empty.props.action?.label).toBe("New run");
+    empty.props.action?.onClick();
+    expect(onNewRun).toHaveBeenCalledTimes(1);
+  });
 });

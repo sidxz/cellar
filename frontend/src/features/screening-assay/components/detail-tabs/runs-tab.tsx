@@ -38,6 +38,8 @@ interface RunsTabProps {
   protocolId: string;
   /** "Compare curves": the selected runs that have curves. */
   onCompareCurves: (runIds: string[]) => void;
+  /** Opens New run; absent when the protocol cannot take runs (draft, retired). */
+  onNewRun?: () => void;
 }
 
 /** Coverage fraction (0–1, or null) → "42%" / "—". */
@@ -67,7 +69,7 @@ function zPrimeBadge(qcMetrics: Record<string, unknown> | null) {
   );
 }
 
-export function RunsTab({ protocol, protocolId, onCompareCurves }: RunsTabProps) {
+export function RunsTab({ protocol, protocolId, onCompareCurves, onNewRun }: RunsTabProps) {
   const router = useRouter();
   const { data: runs, isLoading } = useRunsByProtocol(protocolId);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -346,6 +348,7 @@ export function RunsTab({ protocol, protocolId, onCompareCurves }: RunsTabProps)
           icon={FlaskConical}
           title="No runs"
           description="Create a run to start collecting screening data."
+          action={onNewRun ? { label: "New run", onClick: onNewRun } : undefined}
         />
       }
     />

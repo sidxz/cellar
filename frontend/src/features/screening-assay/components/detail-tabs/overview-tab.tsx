@@ -25,6 +25,7 @@ import { ProtocolAliasesCard } from "../protocol-aliases-card";
 import { ProtocolReferencesCard } from "../protocol-references";
 import { ProtocolIdentityCards } from "./protocol-identity-cards";
 import { ProtocolMethodCard } from "./protocol-method-card";
+import { ProtocolNextSteps } from "./protocol-next-steps";
 
 // ---------------------------------------------------------------------------
 // Z' quality badge helper
@@ -131,9 +132,21 @@ interface OverviewTabProps {
   onTabChange: (tab: string) => void;
   /** Opens the editor that can set the discriminator; absent when the protocol cannot be edited. */
   onEditName?: () => void;
+  /** Next steps on a protocol with no runs yet. */
+  onPublish?: () => void;
+  publishing?: boolean;
+  onNewRun?: () => void;
 }
 
-export function OverviewTab({ protocol, protocolId, onTabChange, onEditName }: OverviewTabProps) {
+export function OverviewTab({
+  protocol,
+  protocolId,
+  onTabChange,
+  onEditName,
+  onPublish,
+  publishing,
+  onNewRun,
+}: OverviewTabProps) {
   const { data: stats, isLoading } = useProtocolStats(protocolId);
   const { data: coverage } = useProtocolCollectionCoverage(protocolId);
   const canEditTags = useAuthzHasRole("editor");
@@ -142,6 +155,15 @@ export function OverviewTab({ protocol, protocolId, onTabChange, onEditName }: O
   return (
     <div className="space-y-6">
       <NameFlagNotice protocol={protocol} onEditName={onEditName} />
+      {stats && onPublish && onNewRun && protocol.status !== "retired" && (
+        <ProtocolNextSteps
+          protocol={protocol}
+          runCount={stats.run_counts.total}
+          onPublish={onPublish}
+          publishing={publishing}
+          onNewRun={onNewRun}
+        />
+      )}
       {/* Stats Cards */}
       {isLoading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
