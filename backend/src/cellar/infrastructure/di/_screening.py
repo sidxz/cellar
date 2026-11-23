@@ -1251,6 +1251,7 @@ def register_screening(container: Container) -> None:
             protocol_repo=SQLAlchemyProtocolRepository(uow),
             step_repo=SQLAlchemyMeltingStepRepository(uow),
             curve_repo=SQLAlchemyMeasuredCurveRepository(uow),
+            runs=SQLAlchemyTransitionRunsReader(uow),
         )
 
     container.define(GetMeltingAnalysis, _get_melting_analysis)

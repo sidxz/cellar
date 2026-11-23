@@ -102,6 +102,7 @@ class Harness:
             protocol_repo=self.protocol_repo,
             step_repo=self.step_repo,
             curve_repo=self.curve_repo,
+            runs=AsyncMock(runs_with_delta_tm=AsyncMock(return_value=[])),
         )
 
     def step(

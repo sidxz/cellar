@@ -123,3 +123,20 @@ async def test_unknown_transition_is_404(
         f"/api/v1/protocols/{pid}/temperature-windows/Nope", json={"low": 60.0, "high": 85.0}
     )
     assert resp.status_code == 404, resp.text
+
+
+async def test_analysis_says_how_many_other_runs_already_have_delta_tm(
+    client: AsyncClient, session_factory: async_sessionmaker[AsyncSession], fake_auth: FakeAuth
+) -> None:
+    from cellar.infrastructure.persistence.unit_of_work import AsyncUnitOfWork
+    from tests.fixtures.dose_response_curves import _insert_run
+
+    s, analysis = await _setup(client, session_factory, fake_auth.workspace_id)
+    assert analysis["other_runs_with_delta_tm"] == 0  # its own values don't count
+    pid = await _protocol_id(session_factory, s.run_id)
+    second = uuid.uuid4()
+    uow = AsyncUnitOfWork(session_factory)
+    async with uow:
+        await _insert_run(uow, second, pid, fake_auth.workspace_id)
+        await uow.commit()
+    assert (await _analysis(client, second))["other_runs_with_delta_tm"] == 1

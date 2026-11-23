@@ -9,6 +9,7 @@ from returns.result import Failure, Result, Success
 
 from cellar.application.auth import AuthContext, require_same_workspace, require_workspace_role
 from cellar.application.screening.manage_melting_steps import peak_edit_refusal
+from cellar.application.screening.transition_range import TransitionRunsReader
 from cellar.application.shared.query import Query
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.screening_assay.melt_series import SeriesValue, series_points, series_values
@@ -77,6 +78,9 @@ class MeltingAnalysis:
     step_checks: tuple[ChannelStepCheck, ...]  # one per channel that has steps
     # Counted steps no window of their channel takes (not assigned, inside none).
     outside_every_window: tuple[uuid.UUID, ...] = ()
+    # Other runs of the protocol holding ΔTm values: 0 while this is the first run with ΔTm,
+    # when a range answer is still the protocol's to settle.
+    other_runs_with_delta_tm: int = 0
 
 
 class GetMeltingAnalysis:
@@ -87,12 +91,14 @@ class GetMeltingAnalysis:
         protocol_repo: ProtocolRepository,
         step_repo: MeltingStepRepository,
         curve_repo: MeasuredCurveRepository,
+        runs: TransitionRunsReader,
     ) -> None:
         self._uow = uow
         self._run_repo = run_repo
         self._protocol_repo = protocol_repo
         self._step_repo = step_repo
         self._curve_repo = curve_repo
+        self._runs = runs
 
     async def __call__(
         self, input: GetMeltingAnalysisQuery, auth: AuthContext | None = None
@@ -110,6 +116,7 @@ class GetMeltingAnalysis:
                 return Failure(NotFoundError("Protocol", str(run.protocol_id)))
             found = await self._step_repo.find_by_run(ws, run.id)
             traced = await self._curve_repo.list_traced(ws, run.id)
+            with_delta = await self._runs.runs_with_delta_tm(ws, protocol.id)
 
         order = {w.id: i for i, w in enumerate(run.wells)}
         steps = tuple(
@@ -185,5 +192,13 @@ class GetMeltingAnalysis:
         )
 
         return Success(
-            MeltingAnalysis(run.id, peak_edit_refusal(run), steps, windows, step_checks, outside)
+            MeltingAnalysis(
+                run.id,
+                peak_edit_refusal(run),
+                steps,
+                windows,
+                step_checks,
+                outside,
+                other_runs_with_delta_tm=sum(r != run.id for r in with_delta),
+            )
         )

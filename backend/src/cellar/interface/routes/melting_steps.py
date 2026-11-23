@@ -210,6 +210,8 @@ class MeltingAnalysisResponse(BaseModel):
     step_checks: list[StepCheckModel]
     # Ids of counted steps that are assigned to no window and lie inside none on their signal.
     outside_every_window: list[uuid.UUID]
+    # Other runs of the protocol already holding ΔTm values (0 on the first run with ΔTm).
+    other_runs_with_delta_tm: int = 0
 
     @classmethod
     def from_domain(cls, a: MeltingAnalysis) -> MeltingAnalysisResponse:
@@ -220,6 +222,7 @@ class MeltingAnalysisResponse(BaseModel):
             windows=[MeltWindowModel.from_domain(w) for w in a.windows],
             step_checks=[StepCheckModel.from_domain(c) for c in a.step_checks],
             outside_every_window=list(a.outside_every_window),
+            other_runs_with_delta_tm=a.other_runs_with_delta_tm,
         )
 
 
