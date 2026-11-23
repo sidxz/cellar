@@ -46,6 +46,9 @@ export type DeltaTmNeed =
       low: number;
       high: number;
       reference: string;
+      /** Every counted transition of the reference on the signal, by temperature. */
+      transitions: number[];
+      /** The answers: empty when another range already reads every transition there is. */
       peaks: PeakAnswer[];
     }
   | { kind: "name-leftover"; reference: string; value: number }
@@ -107,6 +110,7 @@ export function deltaTmNeed(input: DeltaTmNeedInput): DeltaTmNeed | null {
       low: w.low,
       high: w.high,
       reference,
+      transitions: steps.map((s) => s.value),
       peaks,
     };
   }

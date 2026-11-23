@@ -44,7 +44,11 @@ export function DeltaTmNeedsCard(props: DeltaTmNeedsCardProps) {
     >
       <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
       <div className="grid flex-1 gap-2">
-        <p className="font-medium">ΔTm needs one more answer</p>
+        <p className="font-medium">
+          {props.need.kind === "name-leftover"
+            ? "One more transition"
+            : "ΔTm needs one more answer"}
+        </p>
         <NeedBody {...props} />
       </div>
     </section>
@@ -83,7 +87,18 @@ function NeedBody({
         <Line text="Labels change only while a run is in draft or in progress. To mark a reference, reject the run and rework it." />
       );
     case "pick-peak":
-      return <PickPeak need={need} analysis={analysis} run={run} canEdit={canEdit} />;
+      return (
+        <PickPeak
+          need={need}
+          analysis={analysis}
+          run={run}
+          canEdit={canEdit}
+          onReview={() => {
+            const ref = positions.find((p) => p.well_type === "reference");
+            if (ref) onShowPosition(ref.well_id);
+          }}
+        />
+      );
     case "name-leftover":
       return (
         <Line text={`${need.reference} also has a transition at ${fmt(need.value)} °C.`}>
@@ -144,11 +159,13 @@ function PickPeak({
   analysis,
   run,
   canEdit,
+  onReview,
 }: {
   need: Extract<DeltaTmNeed, { kind: "pick-peak" }>;
   analysis: MeltingAnalysis;
   run: DeltaTmNeedsCardProps["run"];
   canEdit: boolean;
+  onReview: () => void;
 }) {
   const change = useTransitionRangeChange(run.protocol_id, run.id);
   const assign = useAssignMeltingStep(run.id);
@@ -156,6 +173,8 @@ function PickPeak({
   const span = `${fmt(need.low)}–${fmt(need.high)} °C`;
   const n = need.peaks.length;
   const busy = change.working || assign.isPending;
+  // This run's own answer changes its peaks, which an approved or locked run refuses.
+  const runRefusal = need.scope === "run" ? analysis.edit_refusal : null;
 
   const setRange = (p: PeakAnswer) =>
     change.propose({ window: need.window, low: p.range.low, high: p.range.high });
@@ -168,19 +187,34 @@ function PickPeak({
     );
   };
 
+  const listed = `Its transitions: ${need.transitions.map(fmt).join(", ")} °C.`;
   const question =
-    need.scope === "protocol"
-      ? need.reason === "several"
-        ? `${need.reference} (reference) has ${n} transitions between ${span}. Which one is ΔTm about?`
-        : `${need.reference} (reference) has no transition between ${span}. Its transitions: ${need.peaks.map((p) => fmt(p.value)).join(", ")} °C.`
-      : need.reason === "several"
-        ? `${need.reference} in this run has ${n} transitions between ${span}, unlike earlier runs.`
-        : `${need.reference} in this run has no transition between ${span}, unlike earlier runs.`;
+    need.peaks.length === 0
+      ? `${need.reference}${need.scope === "protocol" ? " (reference)" : " in this run"} has no transition between ${span}. ${listed}`
+      : need.scope === "protocol"
+        ? need.reason === "several"
+          ? `${need.reference} (reference) has ${n} transitions between ${span}. Which one is ΔTm about?`
+          : `${need.reference} (reference) has no transition between ${span}. ${listed}`
+        : need.reason === "several"
+          ? `${need.reference} in this run has ${n} transitions between ${span}, unlike earlier runs.`
+          : `${need.reference} in this run has no transition between ${span}, unlike earlier runs.`;
+
+  // Every transition is already another range's: nothing to pick here, only to look at.
+  if (need.peaks.length === 0) {
+    return (
+      <Line text={question}>
+        <Answer variant="link" onClick={onReview}>
+          Review its peaks
+        </Answer>
+      </Line>
+    );
+  }
 
   return (
     <>
       <Line text={question}>
         {canEdit &&
+          !(runRefusal && !protocolMode) &&
           need.peaks.map((p) =>
             protocolMode ? (
               <Answer key={p.stepId} onClick={() => setRange(p)} disabled={busy}>
@@ -194,7 +228,10 @@ function PickPeak({
               </Answer>
             ),
           )}
-        {canEdit && !protocolMode && <span>for this run.</span>}
+        {canEdit && !protocolMode && !runRefusal && <span>for this run.</span>}
+        {canEdit && !protocolMode && runRefusal && (
+          <span className="text-muted-foreground">{runRefusal}</span>
+        )}
       </Line>
       {canEdit && need.scope === "run" && !protocolMode && (
         <Answer variant="link" onClick={() => setProtocolMode(true)}>

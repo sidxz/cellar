@@ -13,6 +13,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Protocol as TypingProtocol
 
+import structlog
 from returns.result import Failure, Result, Success
 
 from cellar.application.auth import (
@@ -39,6 +40,8 @@ from cellar.domain.screening_assay.repository import (
     RunRepository,
 )
 from cellar.domain.shared.errors import ConflictError, DomainError, NotFoundError
+
+_log = structlog.get_logger(__name__)
 
 
 class TransitionRunsReader(TypingProtocol):
@@ -76,6 +79,8 @@ class ChangeTransitionRangeCommand(Command):
 class TransitionRangeChanged:
     protocol: Protocol
     runs_recalculated: int
+    # Runs that kept their old values: each needs Recompute (logged with its reason).
+    runs_not_recalculated: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -148,15 +153,31 @@ class ChangeTransitionRange:
             events = await self._uow.commit()
         await self._dispatcher.dispatch_all(events)
 
+        # The change is committed: a run that cannot be recalculated now keeps its old values
+        # and is reported, never turned into a failure of the change itself.
         # ponytail: one run at a time in the request; move to a background job if a protocol
         # ever has hundreds of open thermal runs.
-        recalculated = 0
+        recalculated = failed = 0
         for run_id in open_runs:
-            result = await self._recompute(
-                RecomputeRunCommand(workspace_id=ws, run_id=run_id), auth=auth
-            )
-            recalculated += isinstance(result, Success)
-        return Success(TransitionRangeChanged(protocol, recalculated))
+            try:
+                result = await self._recompute(
+                    RecomputeRunCommand(workspace_id=ws, run_id=run_id), auth=auth
+                )
+                error: object = result.failure() if isinstance(result, Failure) else None
+            except DomainError as exc:
+                error = exc
+            if error is None:
+                recalculated += 1
+            else:
+                failed += 1
+                _log.warning(
+                    "transition_range.recompute_failed",
+                    protocol_id=str(protocol.id),
+                    run_id=str(run_id),
+                    window=input.window,
+                    error=str(error),
+                )
+        return Success(TransitionRangeChanged(protocol, recalculated, failed))
 
 
 class PreviewTransitionRange:

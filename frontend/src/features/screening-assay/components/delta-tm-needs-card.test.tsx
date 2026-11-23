@@ -57,6 +57,7 @@ const pick = (scope: "protocol" | "run"): DeltaTmNeed => ({
   low: 20,
   high: 95,
   reference: "MadR",
+  transitions: [36.6, 71.3],
   peaks: [
     { stepId: "s1", value: 36.6, range: { low: 25, high: 54 } },
     { stepId: "s2", value: 71.3, range: { low: 54, high: 95 } },
@@ -165,6 +166,47 @@ describe("DeltaTmNeedsCard", () => {
     ).toBeInTheDocument();
   });
 
+  it("with no transition to offer, names them and points to the peaks instead of dangling", () => {
+    const props = renderCard(
+      {
+        kind: "pick-peak",
+        scope: "run",
+        reason: "none",
+        window: "Upper",
+        low: 60,
+        high: 95,
+        reference: "MadR",
+        transitions: [40],
+        peaks: [],
+      },
+      {
+        positions: [
+          { ...position("w-ref", "MadR", 1), well_type: "reference" },
+          position("w-2", "16:0-CoA", 2),
+        ] as never[],
+      },
+    );
+    expect(
+      screen.getByText(
+        "MadR in this run has no transition between 60–95 °C. Its transitions: 40 °C.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("for this run.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /change the protocol's range/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review its peaks" }));
+    expect(props.onShowPosition).toHaveBeenCalledWith("w-ref");
+  });
+
+  it("on a run whose peaks cannot change, says why instead of offering this run's answer", () => {
+    renderCard(pick("run"), {
+      analysis: { ...analysis, edit_refusal: "The run is approved." } as MeltingAnalysis,
+    });
+    expect(screen.getByText("The run is approved.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use 71.3 °C" })).not.toBeInTheDocument();
+  });
+
   it("marks the protein-alone capillary as the reference", async () => {
     renderCard({ kind: "mark-reference", canRelabel: true });
     expect(screen.getByText("Which position is the protein alone?")).toBeInTheDocument();
@@ -189,6 +231,9 @@ describe("DeltaTmNeedsCard", () => {
   it("opens the naming dialog for a transition to name", () => {
     const props = renderCard({ kind: "name-leftover", reference: "MadR", value: 36.6 });
     expect(screen.getByText("MadR also has a transition at 36.6 °C.")).toBeInTheDocument();
+    // ΔTm is there already: this row is an offer, not something missing.
+    expect(screen.queryByText("ΔTm needs one more answer")).not.toBeInTheDocument();
+    expect(screen.getByText("One more transition")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Name it" }));
     expect(props.onNamePeaks).toHaveBeenCalledTimes(1);
   });

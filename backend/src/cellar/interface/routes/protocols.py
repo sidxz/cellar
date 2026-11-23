@@ -600,6 +600,8 @@ class TransitionRangeChangedResponse(BaseModel):
     protocol: ProtocolResponse
     # Runs of the protocol (with traces, not approved or locked) recalculated after the change.
     runs_recalculated: int
+    # Runs that could not be recalculated and keep their old values (each needs Recompute).
+    runs_not_recalculated: int = 0
 
 
 class TransitionRangePreviewResponse(BaseModel):
@@ -1431,6 +1433,7 @@ async def change_transition_range(
     return TransitionRangeChangedResponse(
         protocol=await _protocol_response(targets_uc, auth, Success(changed.protocol)),
         runs_recalculated=changed.runs_recalculated,
+        runs_not_recalculated=changed.runs_not_recalculated,
     )
 
 

@@ -13,7 +13,7 @@ import type {
   TransitionRangePreviewResponse,
   UpdateConditionDefinitionRequest,
 } from "@/shared/lib/api/model";
-import { showError, showSuccess } from "@/shared/lib/toast";
+import { showError, showSuccess, showWarning } from "@/shared/lib/toast";
 import type { PaginatedResponse } from "@/shared/types/pagination";
 import { unwrapList } from "@/shared/types/pagination";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -239,7 +239,7 @@ export function useChangeTransitionRange(protocolId: string) {
         method: "PATCH",
         data: { low, high },
       }),
-    onSuccess: (_, { window, low, high }) => {
+    onSuccess: (changed, { window, low, high }) => {
       for (const queryKey of [
         PROTOCOLS_KEY,
         MELTING_ANALYSIS_KEY,
@@ -249,7 +249,14 @@ export function useChangeTransitionRange(protocolId: string) {
       ]) {
         qc.invalidateQueries({ queryKey });
       }
-      showSuccess(`${window} now reads ${low}–${high} °C`);
+      const stale = changed.runs_not_recalculated ?? 0;
+      if (stale > 0) {
+        showWarning(
+          `${window} now reads ${low}–${high} °C, but ${stale} ${stale === 1 ? "run" : "runs"} could not be recalculated and keep their old values. Select Recompute on each.`,
+        );
+      } else {
+        showSuccess(`${window} now reads ${low}–${high} °C`);
+      }
     },
   });
 }

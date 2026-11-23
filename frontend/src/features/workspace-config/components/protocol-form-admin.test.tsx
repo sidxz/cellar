@@ -116,6 +116,40 @@ describe("ProtocolFormAdmin", () => {
     ]);
   });
 
+  it("saves the thermal shift form, which has a transition and no readouts", async () => {
+    const before = state.forms;
+    state.forms = [
+      {
+        ...before[0],
+        id: "f-thermal",
+        name: "Thermal shift (ΔTm)",
+        readout_templates: [],
+        condition_templates: [],
+        ontology_defaults: [],
+        transition_templates: [
+          {
+            window: "Unfolding",
+            channel_key: "ratio",
+            low: 20,
+            high: 95,
+            measures: ["tm", "delta_tm"],
+          },
+        ],
+      },
+    ] as unknown as typeof before;
+    try {
+      render(<ProtocolFormAdmin />);
+      expect(screen.getByRole("cell", { name: "2" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /edit/i }));
+      expect(screen.getByText("Unfolding: 20–95 °C on ratio (Tm, ΔTm)")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /save/i }));
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      expect(update.mock.calls[0][0].readout_templates).toEqual([]);
+    } finally {
+      state.forms = before;
+    }
+  });
+
   it("moves the curve with its readout when the readout is renamed", async () => {
     render(<ProtocolFormAdmin />);
     fireEvent.click(screen.getByRole("button", { name: /edit/i }));

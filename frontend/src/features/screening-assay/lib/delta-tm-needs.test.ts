@@ -134,6 +134,7 @@ describe("deltaTmNeed", () => {
       low: 20,
       high: 95,
       reference: "MadR",
+      transitions: [36.6, 71.3],
       peaks: [
         { stepId: "s1", value: 36.6, range: { low: 25, high: 54 } },
         { stepId: "s2", value: 71.3, range: { low: 54, high: 95 } },
@@ -156,6 +157,23 @@ describe("deltaTmNeed", () => {
         { stepId: "s1", value: 36.6, range: { low: 25, high: 54 } },
         { stepId: "s2", value: 71.3, range: { low: 54, high: 95 } },
       ],
+    });
+  });
+
+  it("lists every reference transition and offers none another range already reads", () => {
+    const split = analysis({
+      steps: [step("s1", REF, 40), step("s3", SAMPLE, 64)],
+      windows: [
+        window({ window: "Lower", low: 20, high: 50 }),
+        window({ window: "Upper", low: 60, high: 95 }, ["no_step_in_window"]),
+      ],
+    });
+    expect(deltaTmNeed(input({ analysis: split }))).toMatchObject({
+      kind: "pick-peak",
+      reason: "none",
+      window: "Upper",
+      transitions: [40],
+      peaks: [],
     });
   });
 

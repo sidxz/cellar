@@ -9,4 +9,5 @@ import type { ProtocolResponse } from './protocolResponse';
 export interface TransitionRangeChangedResponse {
   protocol: ProtocolResponse;
   runs_recalculated: number;
+  runs_not_recalculated?: number;
 }

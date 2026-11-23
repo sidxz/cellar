@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state: { plateMap: unknown; canEdit: boolean; protocol: unknown } = {
+const state: {
+  plateMap: unknown;
+  canEdit: boolean;
+  protocol: unknown;
+  readoutRows?: unknown[];
+} = {
   plateMap: undefined,
   canEdit: true,
   protocol: undefined,
@@ -9,6 +14,11 @@ const state: { plateMap: unknown; canEdit: boolean; protocol: unknown } = {
 
 vi.mock("../hooks/use-plate-setup", () => ({
   usePlateMap: () => ({ data: state.plateMap, isLoading: state.plateMap === undefined }),
+}));
+vi.mock("../hooks/use-readout-data", () => ({
+  useReadoutDataByRun: (runId?: string) => ({
+    data: runId ? (state.readoutRows ?? []) : undefined,
+  }),
 }));
 vi.mock("../hooks/use-dose-response", () => ({ useDoseResponseByRun: () => ({ data: [] }) }));
 vi.mock("../hooks/use-protocols", () => ({
@@ -347,6 +357,24 @@ describe("RunDataPanel on an empty thermal run", () => {
     expect(screen.queryByRole("textbox", { name: "Filter results" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Import instrument file" }));
     expect(screen.getByText("Instrument import wizard")).toBeInTheDocument();
+  });
+
+  it("keeps the other imports in reach beside the instrument import", () => {
+    state.protocol = thermal;
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    render(<RunDataPanel run={run} />);
+    expect(screen.getByText("Import your instrument file")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^import$/i })).toBeInTheDocument();
+  });
+
+  it("shows readout rows a run already has instead of the instrument import", () => {
+    state.protocol = thermal;
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    state.readoutRows = [{ id: "rd1" }];
+    render(<RunDataPanel run={run} />);
+    expect(screen.queryByText("Import your instrument file")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Filter results" })).toBeInTheDocument();
+    state.readoutRows = undefined;
   });
 
   it("keeps the usual view for an empty run on any other protocol", () => {

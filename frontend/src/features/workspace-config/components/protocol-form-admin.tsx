@@ -230,9 +230,10 @@ function FormDialog({ open, onOpenChange, editing, categories }: FormDialogProps
     }
   }, [editing, open]);
 
+  const transitions = editing?.transition_templates ?? [];
   const handleSubmit = async () => {
     const validReadouts = readoutRows.filter((r) => r.name.trim());
-    if (validReadouts.length === 0) return;
+    if (validReadouts.length === 0 && transitions.length === 0) return;
 
     const readout_templates = curvesFollowReadouts(
       validReadouts.map((r) => ({
@@ -285,7 +286,8 @@ function FormDialog({ open, onOpenChange, editing, categories }: FormDialogProps
 
   const isPending = create.isPending || update.isPending;
   const validReadouts = readoutRows.filter((r) => r.name.trim());
-  const canSubmit = name.trim() && validReadouts.length > 0;
+  // A form starts with readouts, a transition (thermal shift), or both.
+  const canSubmit = name.trim() && (validReadouts.length > 0 || transitions.length > 0);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -404,6 +406,19 @@ function FormDialog({ open, onOpenChange, editing, categories }: FormDialogProps
               </div>
             ))}
           </div>
+
+          {transitions.length > 0 && (
+            <div className="grid gap-1">
+              <Label className="text-sm font-semibold">Transitions</Label>
+              {transitions.map((t) => (
+                <p key={t.window} className="text-sm text-muted-foreground">
+                  {`${t.window}: ${t.low}–${t.high} °C on ${t.channel_key} (${t.measures
+                    .map((m) => (m === "tm" ? "Tm" : "ΔTm"))
+                    .join(", ")})`}
+                </p>
+              ))}
+            </div>
+          )}
 
           {/* Readout Templates */}
           <div className="grid gap-2">
@@ -733,7 +748,10 @@ function FormTable({ entries, categories, onEdit, onDelete }: FormTableProps) {
                         ] ?? entry.protocol_type)
                       : "\u2014"}
                   </TableCell>
-                  <TableCell className="tabular-nums">{entry.readout_templates.length}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {entry.readout_templates.length +
+                      (entry.transition_templates ?? []).reduce((n, t) => n + t.measures.length, 0)}
+                  </TableCell>
                   <TableCell>
                     {entry.is_default ? (
                       <Badge variant="secondary" className="text-xs">

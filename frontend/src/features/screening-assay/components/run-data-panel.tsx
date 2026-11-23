@@ -30,6 +30,7 @@ import { useDoseResponseByRun } from "../hooks/use-dose-response";
 import { useInstrumentFileFormats } from "../hooks/use-instrument-import";
 import { usePlateMap } from "../hooks/use-plate-setup";
 import { useProtocol } from "../hooks/use-protocols";
+import { useReadoutDataByRun } from "../hooks/use-readout-data";
 import { instrumentFileRefusal } from "../lib/instrument-labelling";
 import type { PlateColorBy } from "../lib/plate-map-values";
 import { classifyZPrime, readPerPlateQc, worstZPrime } from "../lib/qc-metrics";
@@ -211,12 +212,15 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
   const instrumentRefusal = instrumentFileRefusal(run);
   const hasCurves = !!plateMap?.has_measured_curves;
   const { data: formats } = useInstrumentFileFormats();
-  // A thermal shift run with nothing imported starts at its one next step: the instrument file.
-  const awaitingInstrumentFile =
+  // A thermal shift run with nothing imported (no holder, traces or readout rows) starts at
+  // its one next step: the instrument file. The other imports stay in reach.
+  const thermalAndBare =
     !!protocol?.readout_definitions.some((d) => d.melt_config) &&
     !plateMapLoading &&
     !hasCurves &&
     (plateMap?.plates.length ?? 0) === 0;
+  const { data: readoutRows } = useReadoutDataByRun(thermalAndBare ? run.id : undefined);
+  const awaitingInstrumentFile = thermalAndBare && readoutRows?.length === 0;
   const instrumentHint = formats?.formats.find((f) => (f.signals ?? []).length > 0)?.hint;
   const hasDoseResponse =
     !!curves?.length ||
@@ -353,19 +357,25 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
           {resultsLoading ? (
             <p className="py-12 text-center text-sm text-muted-foreground">Loading results…</p>
           ) : awaitingInstrumentFile ? (
-            <EmptyState
-              icon={Microscope}
-              title="Import your instrument file"
-              description={instrumentHint}
-              action={
-                canEdit && instrumentRefusal === null
-                  ? {
-                      label: "Import instrument file",
-                      onClick: () => setInstrumentWizardOpen(true),
-                    }
-                  : undefined
-              }
-            />
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {resultActions}
+                {importMenu}
+              </div>
+              <EmptyState
+                icon={Microscope}
+                title="Import your instrument file"
+                description={instrumentHint}
+                action={
+                  canEdit && instrumentRefusal === null
+                    ? {
+                        label: "Import instrument file",
+                        onClick: () => setInstrumentWizardOpen(true),
+                      }
+                    : undefined
+                }
+              />
+            </div>
           ) : (
             <Tabs value={activeResult} onValueChange={openResultView} className="gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
