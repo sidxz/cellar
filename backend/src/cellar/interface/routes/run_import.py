@@ -1092,12 +1092,20 @@ class InstrumentImportResponse(BaseModel):
         )
 
 
+class InstrumentSignalModel(BaseModel):
+    # Stable within the format; a transition names its signal by this key.
+    key: str
+    label: str
+
+
 class InstrumentFileFormatModel(BaseModel):
     id: str
     # The format's name, printed as given.
     label: str
     # One sentence telling the user which export to make, printed as given.
     hint: str
+    # The signals its files can carry, in display order.
+    signals: list[InstrumentSignalModel] = []
 
 
 class InstrumentFileFormatsResponse(BaseModel):
@@ -1109,7 +1117,13 @@ class InstrumentFileFormatsResponse(BaseModel):
     ) -> InstrumentFileFormatsResponse:
         return cls(
             formats=[
-                InstrumentFileFormatModel(id=f.id, label=f.label, hint=f.hint) for f in formats
+                InstrumentFileFormatModel(
+                    id=f.id,
+                    label=f.label,
+                    hint=f.hint,
+                    signals=[InstrumentSignalModel(key=g.key, label=g.label) for g in f.signals],
+                )
+                for f in formats
             ]
         )
 

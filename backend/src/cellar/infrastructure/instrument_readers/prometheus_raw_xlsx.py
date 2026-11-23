@@ -24,6 +24,7 @@ from cellar.application.screening.instrument_export import (
     HolderLayout,
     InstrumentExport,
     InstrumentFileError,
+    InstrumentSignal,
     ReportedValue,
 )
 from cellar.domain.screening_assay.enums import HolderKind
@@ -106,6 +107,7 @@ class PrometheusRawXlsxReader:
         "Export the raw data from the instrument's software as an Excel workbook. "
         "The processed export is not supported."
     )
+    signals = tuple(InstrumentSignal(key, label) for key, label in _CHANNEL_LABELS.items())
 
     def recognises(self, content: bytes, filename: str) -> bool:
         try:

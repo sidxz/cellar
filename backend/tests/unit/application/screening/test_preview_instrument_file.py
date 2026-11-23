@@ -109,6 +109,7 @@ class StubReader:
     id = "stub"
     label = "Stub format"
     hint = "Export format A"
+    signals = ()
 
     def __init__(self, export: InstrumentExport, *, recognises: bool = True) -> None:
         self._export = export

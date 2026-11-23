@@ -77,10 +77,19 @@ class InstrumentFileError(ValueError):
     """A reader recognised the file but cannot read it. The message is shown to the user."""
 
 
+@dataclass(frozen=True)
+class InstrumentSignal:
+    """A signal a format can carry: its stable key (a transition's signal) and its label."""
+
+    key: str
+    label: str
+
+
 class InstrumentReader(Protocol):
     id: str
     label: str  # shown to the user: the format recognised, and the list of supported formats
     hint: str  # one sentence telling the user which export to make
+    signals: tuple[InstrumentSignal, ...]  # what its files can carry, in display order
 
     def recognises(self, content: bytes, filename: str) -> bool: ...
 

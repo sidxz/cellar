@@ -35,6 +35,7 @@ class FakePlateReader:
     id = "fake-plate"
     label = "Fake plate format"
     hint = "Export format A"
+    signals = ()
 
     def recognises(self, content: bytes, filename: str) -> bool:
         return content.startswith(b"FAKE")
@@ -159,5 +160,12 @@ async def test_fake_reader_is_listed_with_its_label_and_hint(
     resp = await client.get("/api/v1/instrument-file-formats")
     assert resp.status_code == 200, resp.text
     assert resp.json() == {
-        "formats": [{"id": "fake-plate", "label": "Fake plate format", "hint": "Export format A"}]
+        "formats": [
+            {
+                "id": "fake-plate",
+                "label": "Fake plate format",
+                "hint": "Export format A",
+                "signals": [],
+            }
+        ]
     }

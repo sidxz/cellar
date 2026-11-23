@@ -587,8 +587,18 @@ async def test_instrument_file_formats_lists_the_readers(client: AsyncClient) ->
     resp = await client.get("/api/v1/instrument-file-formats")
     assert resp.status_code == 200, resp.text
     assert resp.json() == {
-        "formats": [{"id": r.id, "label": r.label, "hint": r.hint} for r in default_readers()]
+        "formats": [
+            {
+                "id": r.id,
+                "label": r.label,
+                "hint": r.hint,
+                "signals": [{"key": g.key, "label": g.label} for g in r.signals],
+            }
+            for r in default_readers()
+        ]
     }
+    prometheus = next(f for f in resp.json()["formats"] if f["id"].startswith("nanotemper"))
+    assert prometheus["signals"][0] == {"key": "ratio", "label": "Ratio 350/330"}
     assert all(f["hint"] for f in resp.json()["formats"])
 
 

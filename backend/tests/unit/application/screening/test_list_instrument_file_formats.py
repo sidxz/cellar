@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from cellar.application.screening.instrument_export import InstrumentReaders
+from cellar.application.screening.instrument_export import InstrumentReaders, InstrumentSignal
 from cellar.application.screening.list_instrument_file_formats import (
     InstrumentFileFormat,
     ListInstrumentFileFormats,
@@ -15,6 +15,8 @@ from tests.fakes.fake_auth import FakeAuth
 
 
 class _Reader:
+    signals = (InstrumentSignal("ratio", "Ratio"),)
+
     def __init__(self, id: str, label: str, hint: str) -> None:
         self.id = id
         self.label = label
@@ -40,8 +42,12 @@ async def _list(auth: FakeAuth, workspace_id=None):  # type: ignore[no-untyped-d
 async def test_lists_each_reader_in_registry_order():
     out = (await _list(FakeAuth())).unwrap()
     assert out == (
-        InstrumentFileFormat(id="b", label="Format B", hint="Export format B"),
-        InstrumentFileFormat(id="a", label="Format A", hint="Export format A"),
+        InstrumentFileFormat(
+            id="b", label="Format B", hint="Export format B", signals=_Reader.signals
+        ),
+        InstrumentFileFormat(
+            id="a", label="Format A", hint="Export format A", signals=_Reader.signals
+        ),
     )
 
 
@@ -58,3 +64,23 @@ async def test_other_workspace_raises_not_found():
     auth = FakeAuth()
     with pytest.raises(NotFoundError):
         await _list(auth, workspace_id=FakeAuth().workspace_id)
+
+
+async def test_prometheus_format_lists_its_four_signals_in_order():
+    from cellar.infrastructure.instrument_readers.prometheus_raw_xlsx import (
+        PrometheusRawXlsxReader,
+    )
+
+    auth = FakeAuth()
+    query = ListInstrumentFileFormatsQuery(workspace_id=auth.workspace_id)
+    (fmt,) = (
+        await ListInstrumentFileFormats(readers=InstrumentReaders((PrometheusRawXlsxReader(),)))(
+            query, auth=auth
+        )
+    ).unwrap()
+    assert [(s.key, s.label) for s in fmt.signals] == [
+        ("ratio", "Ratio 350/330"),
+        ("f330", "330 nm"),
+        ("f350", "350 nm"),
+        ("scattering", "Scattering"),
+    ]
