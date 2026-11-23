@@ -50,6 +50,7 @@ import { ChevronDown, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
+import { useInstrumentSignals } from "../hooks/use-instrument-import";
 import {
   type ConditionSuggestion,
   useMethodSuggestionsEnabled,
@@ -66,6 +67,7 @@ import { ontologyAnnotationsPayload } from "../lib/ontology-annotations-payload"
 import {
   conditionDefinitionsPayload,
   readoutDefinitionsPayload,
+  transitionsPayload,
 } from "../lib/protocol-create-payload";
 import {
   applyFormFacets,
@@ -73,6 +75,7 @@ import {
   formsForCategory,
   pickFormForCategory,
   readoutsFromForm,
+  transitionsFromForm,
 } from "../lib/protocol-form-apply";
 import { type ProtocolLinkStart, resolveProtocolLink } from "../lib/protocol-link";
 import { METHOD_PLACEHOLDER } from "../lib/protocol-method";
@@ -91,6 +94,7 @@ import {
   type ProtocolFormValues,
   defaultCondition,
   defaultReadout,
+  defaultTransition,
   protocolSchema,
 } from "./create-protocol/form-values";
 import { NicknameInput } from "./create-protocol/nickname-input";
@@ -109,6 +113,7 @@ import {
 } from "./create-protocol/sibling-discriminators";
 import { StartsFrom } from "./create-protocol/starts-from";
 import { SuggestedConditions } from "./create-protocol/suggested-conditions";
+import { TransitionBlock } from "./create-protocol/transition-block";
 import { DiscriminatorInput } from "./discriminator-input";
 import { ProtocolCategoryInput } from "./protocol-category-input";
 import { ProtocolNamePreview, isPreviewSavable, useNameSlots } from "./protocol-name-preview";
@@ -138,7 +143,10 @@ interface CreateProtocolDialogProps {
   returnTarget?: ReturnTarget | null;
 }
 
-const DEFAULT_READOUTS_JSON = JSON.stringify(DEFAULT_VALUES.readouts);
+/** What the readouts section holds, to tell a form's setup from the chemist's edits. */
+const setupJson = (v: Pick<ProtocolFormValues, "readouts" | "transitions">) =>
+  JSON.stringify([v.readouts, v.transitions]);
+const DEFAULT_READOUTS_JSON = setupJson(DEFAULT_VALUES);
 const DEFAULT_CONDITIONS_JSON = JSON.stringify(DEFAULT_VALUES.conditions);
 
 export function CreateProtocolDialog({
@@ -213,6 +221,16 @@ export function CreateProtocolDialog({
   });
 
   const {
+    fields: transitionFields,
+    append: appendTransition,
+    remove: removeTransition,
+  } = useFieldArray({
+    control: form.control,
+    name: "transitions",
+  });
+  const signals = useInstrumentSignals();
+
+  const {
     fields: conditionFields,
     append: appendCondition,
     remove: removeCondition,
@@ -254,7 +272,7 @@ export function CreateProtocolDialog({
     if (!open || !prefill) return;
     const start = prefillFromProtocol(prefill);
     form.reset(start.values);
-    setAppliedReadouts(JSON.stringify(form.getValues("readouts")));
+    setAppliedReadouts(setupJson(form.getValues()));
     setOntologyAnnotations(start.ontologyAnnotations);
     setReferences(start.references);
   }, [open, prefill, form]);
@@ -263,8 +281,10 @@ export function CreateProtocolDialog({
 
   const applyReadouts = (f: ProtocolForm) => {
     const readouts = readoutsFromForm(f);
+    const transitions = transitionsFromForm(f);
     form.setValue("readouts", readouts);
-    setAppliedReadouts(JSON.stringify(readouts));
+    form.setValue("transitions", transitions);
+    setAppliedReadouts(setupJson({ readouts, transitions }));
   };
 
   /** Type, conditions and facet defaults apply at once, replacing what the last form applied
@@ -282,8 +302,8 @@ export function CreateProtocolDialog({
     setAppliedFacets(facets.applied);
     if (!f) return;
     if (f.protocol_type) form.setValue("protocol_type", f.protocol_type);
-    if (f.readout_templates.length === 0) return;
-    if (JSON.stringify(form.getValues("readouts")) !== appliedReadouts) setPendingForm(f);
+    if (f.readout_templates.length === 0 && (f.transition_templates ?? []).length === 0) return;
+    if (setupJson(form.getValues()) !== appliedReadouts) setPendingForm(f);
     else applyReadouts(f);
   };
 
@@ -429,8 +449,12 @@ export function CreateProtocolDialog({
   const dismissSuggestion = (s: ConditionSuggestion) =>
     setSuggested((prev) => prev?.filter((x) => x.name !== s.name) ?? null);
 
+  const transitionValues = form.watch("transitions");
+  const validTransitions = transitionsPayload(transitionValues);
+  const hasInvertedTransition = validTransitions.some((t) => !(t.low < t.high));
   const canSubmit =
-    validReadouts.length > 0 &&
+    (validReadouts.length > 0 || validTransitions.length > 0) &&
+    !hasInvertedTransition &&
     !hasEmptyPickList &&
     !hasInvalidFixedValue &&
     !hasReservedReadoutName &&
@@ -453,6 +477,7 @@ export function CreateProtocolDialog({
         description: values.description || null,
         dose_unit: values.dose_unit,
         readout_definitions,
+        transitions: transitionsPayload(values.transitions),
         condition_definitions: condition_definitions.length > 0 ? condition_definitions : undefined,
         // Facets persisted atomically with the protocol — one transaction, so a
         // multi-slot set can't race/drop the way separate post-create PUTs did.
@@ -761,16 +786,36 @@ export function CreateProtocolDialog({
           <div className="grid gap-2">
             <div className="flex items-center justify-between">
               <Label>Readouts</Label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => appendReadout(defaultReadout(readoutFields.length + 1))}
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Add readout
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => appendTransition(defaultTransition(signals))}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add transition
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => appendReadout(defaultReadout(readoutFields.length + 1))}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add readout
+                </Button>
+              </div>
             </div>
+            {transitionFields.map((field, index) => (
+              <TransitionBlock
+                key={field.id}
+                form={form}
+                index={index}
+                signals={signals}
+                onRemove={() => removeTransition(index)}
+              />
+            ))}
             {readoutFields.map((field, index) => (
               <ReadoutRow
                 key={field.id}
@@ -778,7 +823,7 @@ export function CreateProtocolDialog({
                 index={index}
                 readouts={readoutValues}
                 crossProtocols={crossProtocols}
-                canRemove={readoutFields.length > 1}
+                canRemove={readoutFields.length > 1 || transitionFields.length > 0}
                 onRemove={() => removeReadout(index)}
               />
             ))}
@@ -910,7 +955,13 @@ export function CreateProtocolDialog({
               <AlertDialogTitle>Replace your readouts with the form's?</AlertDialogTitle>
               <AlertDialogDescription>
                 You changed the readouts. "{pendingForm?.name}" starts with{" "}
-                {pendingForm?.readout_templates.map((t) => t.name).join(", ")}.
+                {[
+                  ...(pendingForm?.readout_templates.map((t) => t.name) ?? []),
+                  ...(pendingForm?.transition_templates ?? []).map(
+                    (t) => `the ${t.window} transition`,
+                  ),
+                ].join(", ")}
+                .
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

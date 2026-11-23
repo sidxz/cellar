@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultReadout } from "../components/create-protocol/form-values";
-import { readoutDefinitionsPayload } from "./protocol-create-payload";
+import { readoutDefinitionsPayload, transitionsPayload } from "./protocol-create-payload";
 
 describe("readoutDefinitionsPayload", () => {
   it("sends the layer a curve fits", () => {
@@ -37,5 +37,39 @@ describe("readoutDefinitionsPayload", () => {
       { ...defaultReadout(2), name: "IC50", data_type: "dose_response", dr_y_readout: "Signal" },
     ]);
     expect(ic50.dose_response_config?.y_normalization).toBeNull();
+  });
+});
+
+describe("transitionsPayload", () => {
+  const block = {
+    name: " Unfolding ",
+    channel_key: "ratio",
+    low: "54",
+    high: "95",
+    tm: true,
+    delta_tm: true,
+  };
+
+  it("sends each transition with the values it reports, Tm before ΔTm", () => {
+    expect(transitionsPayload([block])).toEqual([
+      {
+        window: "Unfolding",
+        channel_key: "ratio",
+        low: 54,
+        high: 95,
+        measures: ["tm", "delta_tm"],
+      },
+    ]);
+    expect(transitionsPayload([{ ...block, tm: false }])[0].measures).toEqual(["delta_tm"]);
+  });
+
+  it("falls back to the full ramp for a range left blank", () => {
+    const [t] = transitionsPayload([{ ...block, low: " ", high: "" }]);
+    expect([t.low, t.high]).toEqual([20, 95]);
+  });
+
+  it("drops a transition that reports nothing or has no name", () => {
+    expect(transitionsPayload([{ ...block, tm: false, delta_tm: false }])).toEqual([]);
+    expect(transitionsPayload([{ ...block, name: "  " }])).toEqual([]);
   });
 });

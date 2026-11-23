@@ -50,6 +50,17 @@ export const conditionSchema = z.object({
   fixed_value: z.string(),
 });
 
+/** A transition set up with the protocol: a named temperature range on a signal and the values
+ *  it reports. Limits stay text while typed; blank falls back to the full ramp. */
+export const transitionSchema = z.object({
+  name: z.string(),
+  channel_key: z.string(),
+  low: z.string(),
+  high: z.string(),
+  tm: z.boolean(),
+  delta_tm: z.boolean(),
+});
+
 export const protocolSchema = z.object({
   protocol_type: z.string(),
   discriminator: z.string(),
@@ -58,6 +69,7 @@ export const protocolSchema = z.object({
   description: z.string(),
   dose_unit: z.string() as z.ZodType<DoseUnit, DoseUnit>,
   readouts: z.array(readoutSchema),
+  transitions: z.array(transitionSchema),
   conditions: z.array(conditionSchema),
 });
 
@@ -89,6 +101,23 @@ export function defaultReadout(order: number): ProtocolFormValues["readouts"][nu
   };
 }
 
+export type TransitionValues = ProtocolFormValues["transitions"][number];
+
+/** The full nanoDSF ramp: the suggested range until the first run shows where the protein unfolds. */
+export const FULL_RAMP = { low: 20, high: 95 } as const;
+
+/** A new transition: Unfolding over the full ramp on the first signal offered, Tm and ΔTm. */
+export function defaultTransition(signals: readonly { key: string }[]): TransitionValues {
+  return {
+    name: "Unfolding",
+    channel_key: signals[0]?.key ?? "ratio",
+    low: String(FULL_RAMP.low),
+    high: String(FULL_RAMP.high),
+    tm: true,
+    delta_tm: true,
+  };
+}
+
 export function defaultCondition(): ProtocolFormValues["conditions"][number] {
   return { name: "", data_type: "text", unit: "", pick_list_values: [], fixed_value: "" };
 }
@@ -101,5 +130,6 @@ export const DEFAULT_VALUES: ProtocolFormValues = {
   description: "",
   dose_unit: "uM",
   readouts: [defaultReadout(1)],
+  transitions: [],
   conditions: [],
 };

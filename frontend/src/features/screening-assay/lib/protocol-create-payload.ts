@@ -1,4 +1,9 @@
-import type { ProtocolFormValues } from "../components/create-protocol/form-values";
+import type { TransitionRequest } from "@/shared/lib/api/model";
+import {
+  FULL_RAMP,
+  type ProtocolFormValues,
+  type TransitionValues,
+} from "../components/create-protocol/form-values";
 import type { CreateConditionDefinitionInput, CreateReadoutDefinitionInput } from "../types";
 import { fittedLayer } from "./dose-response-curve-check";
 import { WELL_CONC_X } from "./readout-constants";
@@ -66,4 +71,27 @@ export function conditionDefinitionsPayload(
       ...(cd.data_type === "pick_list" ? { pick_list_values: cd.pick_list_values } : {}),
       ...(cd.fixed_value.trim() ? { fixed_value: cd.fixed_value.trim() } : {}),
     }));
+}
+
+const limit = (typed: string, fallback: number) => (typed.trim() === "" ? fallback : Number(typed));
+
+/** The create payload's transitions from the form's transition blocks: Tm before ΔTm, a blank
+ *  limit is the full ramp; a block with no name or reporting nothing is dropped. */
+export function transitionsPayload(transitions: TransitionValues[]): TransitionRequest[] {
+  return transitions.flatMap((t) => {
+    const measures = [
+      ...(t.tm ? (["tm"] as const) : []),
+      ...(t.delta_tm ? (["delta_tm"] as const) : []),
+    ];
+    if (!t.name.trim() || measures.length === 0) return [];
+    return [
+      {
+        window: t.name.trim(),
+        channel_key: t.channel_key,
+        low: limit(t.low, FULL_RAMP.low),
+        high: limit(t.high, FULL_RAMP.high),
+        measures,
+      },
+    ];
+  });
 }

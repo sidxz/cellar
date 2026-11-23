@@ -2,6 +2,7 @@ import type { ProtocolForm } from "@/features/workspace-config/hooks/use-protoco
 import type { OntologyTerm } from "@/shared/components/ontology-search-input";
 import {
   type ProtocolFormValues,
+  type TransitionValues,
   defaultCondition,
   defaultReadout,
 } from "../components/create-protocol/form-values";
@@ -62,6 +63,17 @@ export function readoutsFromForm(form: ProtocolForm): ProtocolFormValues["readou
         : {}),
     };
   });
+}
+
+export function transitionsFromForm(form: ProtocolForm): TransitionValues[] {
+  return (form.transition_templates ?? []).map((t) => ({
+    name: t.window,
+    channel_key: t.channel_key,
+    low: String(t.low),
+    high: String(t.high),
+    tm: t.measures.includes("tm"),
+    delta_tm: t.measures.includes("delta_tm"),
+  }));
 }
 
 export function conditionsFromForm(form: ProtocolForm): ProtocolFormValues["conditions"] {

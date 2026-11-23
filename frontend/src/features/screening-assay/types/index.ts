@@ -630,7 +630,7 @@ export type CreateConditionDefinitionInput = AddConditionDefinitionRequest;
 export interface CreateProtocolInput
   extends Pick<
     CreateProtocolRequest,
-    "form_id" | "sibling_discriminators" | "nicknames" | "references"
+    "form_id" | "sibling_discriminators" | "nicknames" | "references" | "transitions"
   > {
   protocol_type: ProtocolType;
   /** The free part of the generated name (method or fixed condition), e.g. `FP`. */

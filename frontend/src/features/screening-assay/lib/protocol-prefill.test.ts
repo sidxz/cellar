@@ -100,3 +100,25 @@ describe("prefillFromProtocol with a curve", () => {
     expect(ic50.dr_y_normalization).toBe("z_score");
   });
 });
+
+describe("prefillFromProtocol, thermal shift", () => {
+  const melt = (name: string, measure: string) => ({
+    name,
+    data_type: "numeric",
+    unit: "°C",
+    is_calculated: false,
+    display_order: 1,
+    melt_config: { window: "Unfolding", measure, channel_key: "ratio", low: 54, high: 95 },
+  });
+  const out = prefillFromProtocol({
+    ...source,
+    readout_definitions: [melt("Tm (Unfolding)", "tm"), melt("ΔTm (Unfolding)", "delta_tm")],
+  } as unknown as Protocol);
+
+  it("starts the new protocol with the transition, not copies of its readouts", () => {
+    expect(out.values.readouts).toEqual([]);
+    expect(out.values.transitions).toEqual([
+      { name: "Unfolding", channel_key: "ratio", low: "54", high: "95", tm: true, delta_tm: true },
+    ]);
+  });
+});
