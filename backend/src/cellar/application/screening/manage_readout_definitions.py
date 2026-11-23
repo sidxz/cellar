@@ -21,6 +21,7 @@ from cellar.application.screening._dose_response_config_serde import (
     deserialize_dose_response_config,
 )
 from cellar.application.screening.readout_usage_reader import ReadoutUsageReader
+from cellar.application.screening.transition_readouts import TransitionSpec, transition_readouts
 from cellar.application.shared.command import Command
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.query import Query
@@ -41,7 +42,6 @@ from cellar.domain.shared.errors import (
     NotFoundError,
     ValidationError,
 )
-from cellar.domain.shared.units import canonical_unit
 
 # ---------------------------------------------------------------------------
 # Commands
@@ -407,36 +407,6 @@ class GetReadoutUsage:
             )
 
 
-def _window_readout(
-    protocol: Protocol, cfg: MeltReadoutConfig, display_order: int
-) -> ReadoutDefinition:
-    """A window readout named, united and aggregated for what it measures."""
-    dose = canonical_unit(protocol.dose_unit.value) or protocol.dose_unit.value
-    unit, aggregation = "°C", ReadoutAggregation.MEAN
-    match cfg.measure:
-        case MeltMeasure.TM:
-            name = f"Tm ({cfg.window})"
-        case MeltMeasure.DELTA_TM:
-            name = f"ΔTm ({cfg.window})"
-        case MeltMeasure.MAX_DELTA_TM:
-            name = f"Max ΔTm ({cfg.window})"
-        case MeltMeasure.LOWEST_SHIFT_CONCENTRATION:
-            name = f"Lowest shifting conc. ({cfg.window}, ±{cfg.threshold:g} °C)"
-            # Concentrations are log-spaced, as potencies are.
-            unit, aggregation = dose, ReadoutAggregation.GEOMETRIC_MEAN
-        case MeltMeasure.DELTA_TM_AT_CONCENTRATION:
-            name = f"ΔTm at {cfg.concentration:g} {dose} ({cfg.window})"
-    return ReadoutDefinition(
-        protocol_id=protocol.id,
-        name=name,
-        data_type=ReadoutDataType.NUMERIC,
-        unit=unit,
-        aggregation=aggregation,
-        display_order=display_order,
-        melt_config=cfg,
-    )
-
-
 class AddTemperatureWindow:
     """Add a temperature window's readouts (Tm, ΔTm, series values) in one change.
 
@@ -458,19 +428,6 @@ class AddTemperatureWindow:
     ) -> Result[Protocol, DomainError]:
         require_editor(auth)
         require_same_workspace(auth, input.workspace_id)
-        if not input.measures or len(set(input.measures)) != len(input.measures):
-            return Failure(ValidationError("Choose at least one value, each at most once"))
-        if (input.lowest_shift_threshold is not None) != (
-            MeltMeasure.LOWEST_SHIFT_CONCENTRATION in input.measures
-        ) or (input.delta_tm_at_concentration is not None) != (
-            MeltMeasure.DELTA_TM_AT_CONCENTRATION in input.measures
-        ):
-            return Failure(
-                ValidationError(
-                    "A shift threshold goes with the lowest shifting concentration, and a "
-                    "concentration with ΔTm at a stated concentration; neither goes alone"
-                )
-            )
         async with self._uow:
             protocol = await self._repo.find_by_id_in_workspace(
                 input.workspace_id, input.protocol_id
@@ -479,28 +436,24 @@ class AddTemperatureWindow:
                 return Failure(NotFoundError("Protocol", str(input.protocol_id)))
 
             before = list(protocol.readout_definitions)
+            spec = TransitionSpec(
+                window=input.window,
+                channel_key=input.channel_key,
+                low=input.low,
+                high=input.high,
+                measures=input.measures,
+                threshold=input.lowest_shift_threshold,
+                concentration=input.delta_tm_at_concentration,
+            )
             try:
                 next_order = max((rd.display_order for rd in before), default=-1) + 1
-                # Declaration order (Tm, ΔTm, then series), whatever order the caller used.
-                for i, measure in enumerate(m for m in MeltMeasure if m in input.measures):
-                    cfg = MeltReadoutConfig(
-                        window=input.window,
-                        measure=measure,
-                        channel_key=input.channel_key,
-                        low=input.low,
-                        high=input.high,
-                        threshold=(
-                            input.lowest_shift_threshold
-                            if measure is MeltMeasure.LOWEST_SHIFT_CONCENTRATION
-                            else None
-                        ),
-                        concentration=(
-                            input.delta_tm_at_concentration
-                            if measure is MeltMeasure.DELTA_TM_AT_CONCENTRATION
-                            else None
-                        ),
-                    )
-                    protocol.add_readout_definition(_window_readout(protocol, cfg, next_order + i))
+                for rd in transition_readouts(
+                    spec,
+                    protocol_id=protocol.id,
+                    dose_unit=protocol.dose_unit,
+                    first_order=next_order,
+                ):
+                    protocol.add_readout_definition(rd)
             except DomainError as exc:
                 protocol.readout_definitions[:] = before  # all or nothing
                 return Failure(exc)

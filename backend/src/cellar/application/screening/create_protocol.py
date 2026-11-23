@@ -27,6 +27,7 @@ from cellar.application.screening.protocol_naming_service import (
     NameTakenError,
     ProtocolNameService,
 )
+from cellar.application.screening.transition_readouts import TransitionSpec, transition_readouts
 from cellar.application.shared.command import Command
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.unit_of_work import UnitOfWork
@@ -109,6 +110,8 @@ class CreateProtocolCommand(Command):
     nicknames: list[str] = field(default_factory=list)
     # Where it comes from: [{kind, value}] (ChEMBL assay, PubChem AID, DOI, PMID, URL).
     references: list[dict[str, str]] = field(default_factory=list)
+    # Transitions set up with the protocol; their Tm/ΔTm readouts follow the plain ones.
+    transitions: list[TransitionSpec] = field(default_factory=list)
 
 
 class CreateProtocol:
@@ -196,6 +199,19 @@ class CreateProtocol:
                     dose_response_config=dr_config,
                 )
             )
+
+        try:
+            for spec in input.transitions:
+                readout_defs.extend(
+                    transition_readouts(
+                        spec,
+                        protocol_id=tmp_protocol_id,
+                        dose_unit=ConcentrationUnit(input.dose_unit),
+                        first_order=len(readout_defs),
+                    )
+                )
+        except DomainError as exc:
+            return Failure(exc)
 
         condition_defs = [
             ConditionDefinition(

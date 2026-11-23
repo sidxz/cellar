@@ -82,6 +82,7 @@ from cellar.application.screening.resolve_target_links import (
     GetProtocolTargetsQuery,
     ResolveProtocolTargetsQuery,
 )
+from cellar.application.screening.transition_readouts import TransitionSpec
 from cellar.application.shared.change_owner import ChangeOwnerCommand
 from cellar.application.shared.sentinel import UNSET
 from cellar.domain.screening_assay.enums import ReferenceKind
@@ -479,6 +480,31 @@ class AddConditionDefinitionRequest(BaseModel):
     fixed_value: str | None = None
 
 
+class TransitionRequest(BaseModel):
+    """A transition: a named temperature range on a signal, and the values it reports."""
+
+    window: str = Field(min_length=1, max_length=60)
+    channel_key: str = Field(min_length=1)
+    low: float
+    high: float
+    measures: list[MeltMeasure] = Field(min_length=1)
+    # Required with, and only with, lowest_shift_concentration (°C).
+    lowest_shift_threshold: float | None = None
+    # Required with, and only with, delta_tm_at_concentration (protocol dose unit).
+    delta_tm_at_concentration: float | None = None
+
+    def to_spec(self) -> TransitionSpec:
+        return TransitionSpec(
+            window=self.window,
+            channel_key=self.channel_key,
+            low=self.low,
+            high=self.high,
+            measures=tuple(self.measures),
+            threshold=self.lowest_shift_threshold,
+            concentration=self.delta_tm_at_concentration,
+        )
+
+
 class CreateProtocolRequest(BaseModel):
     # No name: it is generated from the category pattern and the facts below.
     description: str | None = None
@@ -502,6 +528,8 @@ class CreateProtocolRequest(BaseModel):
     sibling_discriminators: list[SiblingDiscriminatorRequest] = []
     nicknames: list[str] = []
     references: list[ProtocolReferenceRequest] = []
+    # Transitions set up with the protocol (thermal shift); their Tm/ΔTm readouts are built here.
+    transitions: list[TransitionRequest] = []
 
     # The single target_id field was replaced by target_ids (migration 051);
     # forbid extras so a client still sending it gets a 422 instead of a
@@ -552,16 +580,8 @@ class UpdateReadoutDefinitionRequest(BaseModel):
     melt_config: MeltConfigModel | None = None
 
 
-class AddTemperatureWindowRequest(BaseModel):
-    window: str = Field(min_length=1, max_length=60)
-    channel_key: str = Field(min_length=1)
-    low: float
-    high: float
-    measures: list[MeltMeasure] = Field(min_length=1)
-    # Required with, and only with, lowest_shift_concentration (°C).
-    lowest_shift_threshold: float | None = None
-    # Required with, and only with, delta_tm_at_concentration (protocol dose unit).
-    delta_tm_at_concentration: float | None = None
+class AddTemperatureWindowRequest(TransitionRequest):
+    pass
 
 
 # ---------------------------------------------------------------------------
@@ -600,6 +620,7 @@ async def create_protocol(
         ],
         nicknames=body.nicknames,
         references=[r.model_dump(mode="json") for r in body.references],
+        transitions=[t.to_spec() for t in body.transitions],
     )
     result = await uc(cmd, auth=auth)
     return await _protocol_response(targets_uc, auth, result)

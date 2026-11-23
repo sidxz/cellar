@@ -595,6 +595,19 @@ def _carry_curves(
     return carried
 
 
+def _check_dose_unit(definition: ReadoutDefinition, dose_unit: ConcentrationUnit) -> None:
+    """A lowest shifting concentration is in the protocol's dose unit."""
+    mc = definition.melt_config
+    if (
+        mc is not None
+        and mc.measure is MeltMeasure.LOWEST_SHIFT_CONCENTRATION
+        and canonical_unit(definition.unit) != canonical_unit(dose_unit.value)
+    ):
+        raise ValidationError(
+            f"Readout '{definition.name}' must be in the protocol's dose unit ({dose_unit.value})"
+        )
+
+
 class Protocol(AggregateRoot):
     """A versioned template describing an experimental procedure and its measurements.
 
@@ -807,6 +820,9 @@ class Protocol(AggregateRoot):
         if len(name.strip()) > MAX_NAME_LENGTH:
             raise ValidationError(f"Protocol name must be at most {MAX_NAME_LENGTH} characters")
         _refuse_curve_problems(readout_definitions)
+        for rd in readout_definitions:
+            cls._check_window_agreement(rd, readout_definitions)
+            _check_dose_unit(rd, dose_unit)
 
         protocol = cls(
             workspace_id=workspace_id,
@@ -1127,24 +1143,11 @@ class Protocol(AggregateRoot):
 
         _refuse_curve_problems([*self.readout_definitions, definition], self.readout_definitions)
         self._check_window_agreement(definition, self.readout_definitions)
-        self._check_dose_unit(definition)
+        _check_dose_unit(definition, self.dose_unit)
 
         definition.protocol_id = self.id
         self.readout_definitions.append(definition)
         self.updated_at = datetime.now(UTC)
-
-    def _check_dose_unit(self, definition: ReadoutDefinition) -> None:
-        """A lowest shifting concentration is in the protocol's dose unit."""
-        mc = definition.melt_config
-        if (
-            mc is not None
-            and mc.measure is MeltMeasure.LOWEST_SHIFT_CONCENTRATION
-            and canonical_unit(definition.unit) != canonical_unit(self.dose_unit.value)
-        ):
-            raise ValidationError(
-                f"Readout '{definition.name}' must be in the protocol's dose unit "
-                f"({self.dose_unit.value})"
-            )
 
     @staticmethod
     def _check_window_agreement(
@@ -1362,7 +1365,7 @@ class Protocol(AggregateRoot):
         _refuse_curve_problems(after, self.readout_definitions)
 
         self._check_window_agreement(replacement, self.readout_definitions)
-        self._check_dose_unit(replacement)
+        _check_dose_unit(replacement, self.dose_unit)
 
         # Structural-diff guard for non-DRAFT protocols. Cosmetic fields
         # (display_order, precision, unit text) can be edited on unlocked
