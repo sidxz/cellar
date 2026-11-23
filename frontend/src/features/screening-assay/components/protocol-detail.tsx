@@ -479,6 +479,7 @@ export function ProtocolDetail({ protocolId }: ProtocolDetailProps) {
         protocolId={protocolId}
         protocolControlLayouts={protocol?.control_layouts ?? null}
         conditionDefinitions={protocol?.condition_definitions ?? []}
+        defaultNoPlate={protocol?.readout_definitions.some((rd) => rd.melt_config) ?? false}
         open={createRunOpen}
         onOpenChange={setCreateRunOpen}
       />
