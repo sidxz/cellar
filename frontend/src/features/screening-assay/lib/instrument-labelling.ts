@@ -153,3 +153,20 @@ export function instrumentFileRefusal(run: Pick<Run, "is_locked" | "status">): s
 export function canImportInstrumentFile(run: Pick<Run, "is_locked" | "status">): boolean {
   return instrumentFileRefusal(run) === null;
 }
+
+/** A melt (thermal shift) file: one of its signals runs over temperature. */
+export function isMeltPreview(preview: Pick<InstrumentPreview, "channels">): boolean {
+  return preview.channels.some((c) => c.x_unit === "°C" || c.x_unit === "degC");
+}
+
+/** The picked position becomes the reference (the protein alone ΔTm is measured against); one
+ *  that was the reference becomes a sample. Controls and blanks keep their role. */
+export function withReference<T extends LabellingRow>(rows: T[], key: string): T[] {
+  return rows.map((r) =>
+    r.key === key
+      ? { ...r, wellType: "reference" as WellType }
+      : r.wellType === "reference"
+        ? { ...r, wellType: "sample" as WellType }
+        : r,
+  );
+}

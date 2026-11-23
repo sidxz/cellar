@@ -6,12 +6,14 @@ import {
   canImportInstrumentFile,
   draftFromPreview,
   instrumentFileRefusal,
+  isMeltPreview,
   labellingProblem,
   labellingSummary,
   positionKey,
   selectableReadouts,
   seriesKey,
   setRoleForPositions,
+  withReference,
 } from "./instrument-labelling";
 
 const preview: InstrumentPreview = {
@@ -193,5 +195,35 @@ describe("instrument labelling", () => {
     const byStatus = instrumentFileRefusal({ is_locked: false, status: "completed" });
     expect(byStatus).not.toBeNull();
     expect(byStatus).not.toMatch(/locked/);
+  });
+});
+
+describe("withReference", () => {
+  const rows = draftFromPreview(preview).positions;
+
+  it("makes the picked position the reference and the old reference a sample", () => {
+    const once = withReference(rows, rows[0].key);
+    expect(once.map((r) => r.wellType)).toEqual(["reference", "sample", "sample"]);
+    const moved = withReference(once, rows[2].key);
+    expect(moved.map((r) => r.wellType)).toEqual(["sample", "sample", "reference"]);
+  });
+
+  it("leaves controls and blanks alone", () => {
+    const control = rows.map((r, i) =>
+      i === 1 ? { ...r, wellType: "positive_control" as const } : r,
+    );
+    expect(withReference(control, rows[0].key)[1].wellType).toBe("positive_control");
+  });
+});
+
+describe("isMeltPreview", () => {
+  it("is a melt file when a signal runs over temperature", () => {
+    expect(isMeltPreview(preview)).toBe(true);
+    expect(
+      isMeltPreview({
+        ...preview,
+        channels: [{ key: "od", label: "OD", x_unit: "s", y_unit: null, x_label: null }],
+      }),
+    ).toBe(false);
   });
 });

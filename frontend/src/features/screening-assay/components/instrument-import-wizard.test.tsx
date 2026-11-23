@@ -369,4 +369,36 @@ describe("InstrumentImportWizard", () => {
     expect(screen.queryByText("Supported instrument files")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose file" })).toBeEnabled();
   });
+
+  describe("reference", () => {
+    it("step 2 asks which capillary is the protein alone and marks it the reference", async () => {
+      const replacePositions = vi.fn();
+      hookState.value = withPreview(2, { replacePositions });
+      renderWizard();
+      expect(
+        screen.getByText(/the protein alone\. ΔTm is measured against it/),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
+      fireEvent.click(await screen.findByRole("option", { name: /Position 2/ }));
+      const rows = replacePositions.mock.calls[0][0] as { key: string; wellType: string }[];
+      expect(rows.map((r) => r.wellType)).toEqual(["sample", "reference", "sample"]);
+    });
+
+    it("review warns, without blocking, when no reference is marked", () => {
+      hookState.value = withPreview(4);
+      renderWizard();
+      expect(
+        screen.getByText("No reference marked: you'll get Tm but no ΔTm until you mark one."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
+    });
+
+    it("review says nothing once a reference is marked", () => {
+      const draft = draftFromPreview(preview);
+      draft.positions[0] = { ...draft.positions[0], wellType: "reference" };
+      hookState.value = withPreview(4, { draft });
+      renderWizard();
+      expect(screen.queryByText(/No reference marked/)).not.toBeInTheDocument();
+    });
+  });
 });
