@@ -1,0 +1,257 @@
+"use client";
+
+import { Button } from "@/shared/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
+import { showWarning } from "@/shared/lib/toast";
+import { Lightbulb } from "lucide-react";
+import { useId, useState } from "react";
+import { useAssignMeltingStep } from "../hooks/use-melting-analysis";
+import { useRelabelPositions } from "../hooks/use-relabel-positions";
+import type { DeltaTmNeed, PeakAnswer } from "../lib/delta-tm-needs";
+import { withReference } from "../lib/instrument-labelling";
+import { buildPositionEdits, rowsFromPositions } from "../lib/position-edits";
+import type { MeltingAnalysis, RunCurves } from "../types";
+import { TransitionRangeConfirm, useTransitionRangeChange } from "./transition-range-confirm";
+
+type Position = RunCurves["positions"][number];
+
+const fmt = (v: number) => `${Number(v.toFixed(1))}`;
+
+export interface DeltaTmNeedsCardProps {
+  need: DeltaTmNeed;
+  analysis: MeltingAnalysis;
+  run: { id: string; protocol_id: string; status: string; is_locked: boolean };
+  positions: readonly Position[];
+  canEdit: boolean;
+  onNamePeaks: () => void;
+  onShowSignal: (key: string) => void;
+  /** Selects a position, so its trace and peaks are on screen. */
+  onShowPosition: (wellId: string) => void;
+}
+
+/** What this run's ΔTm still needs, with the answers in reach. Never shown for a clean run. */
+export function DeltaTmNeedsCard(props: DeltaTmNeedsCardProps) {
+  return (
+    <section
+      aria-label="What ΔTm still needs"
+      className="flex gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+    >
+      <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+      <div className="grid flex-1 gap-2">
+        <p className="font-medium">ΔTm needs one more answer</p>
+        <NeedBody {...props} />
+      </div>
+    </section>
+  );
+}
+
+function NeedBody({
+  need,
+  analysis,
+  run,
+  positions,
+  canEdit,
+  onNamePeaks,
+  onShowSignal,
+  onShowPosition,
+}: DeltaTmNeedsCardProps) {
+  switch (need.kind) {
+    case "name-transition":
+      return (
+        <Line text="Name the transition ΔTm is about.">
+          {canEdit && <Answer onClick={onNamePeaks}>Name transitions</Answer>}
+        </Line>
+      );
+    case "other-signal":
+      return need.present ? (
+        <Line text={`ΔTm is on ${need.label}.`}>
+          <Answer onClick={() => onShowSignal(need.signalKey)}>Show it</Answer>
+        </Line>
+      ) : (
+        <Line text={`This run has no ${need.label} signal.`} />
+      );
+    case "mark-reference":
+      return need.canRelabel ? (
+        <MarkReference run={run} positions={positions} canEdit={canEdit} />
+      ) : (
+        <Line text="Labels change only while a run is in draft or in progress. To mark a reference, reject the run and rework it." />
+      );
+    case "pick-peak":
+      return <PickPeak need={need} analysis={analysis} run={run} canEdit={canEdit} />;
+    case "name-leftover":
+      return (
+        <Line text={`${need.reference} also has a transition at ${fmt(need.value)} °C.`}>
+          {canEdit && <Answer onClick={onNamePeaks}>Name it</Answer>}
+        </Line>
+      );
+    case "no-reference-transition": {
+      const ref = positions.find((p) => p.well_type === "reference");
+      return (
+        <Line text={`The instrument reported no transition for ${need.reference}.`}>
+          {ref && (
+            <Answer variant="link" onClick={() => onShowPosition(ref.well_id)}>
+              Review its peaks
+            </Answer>
+          )}
+        </Line>
+      );
+    }
+  }
+}
+
+function Line({ text, children }: { text: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span>{text}</span>
+      {children}
+    </div>
+  );
+}
+
+function Answer({
+  children,
+  onClick,
+  disabled,
+  variant = "outline",
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  variant?: "outline" | "link";
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={variant}
+      className={variant === "link" ? "h-auto p-0" : undefined}
+      onClick={onClick}
+      disabled={disabled}
+    >
+      {children}
+    </Button>
+  );
+}
+
+function PickPeak({
+  need,
+  analysis,
+  run,
+  canEdit,
+}: {
+  need: Extract<DeltaTmNeed, { kind: "pick-peak" }>;
+  analysis: MeltingAnalysis;
+  run: DeltaTmNeedsCardProps["run"];
+  canEdit: boolean;
+}) {
+  const change = useTransitionRangeChange(run.protocol_id, run.id);
+  const assign = useAssignMeltingStep(run.id);
+  const [protocolMode, setProtocolMode] = useState(need.scope === "protocol");
+  const span = `${fmt(need.low)}–${fmt(need.high)} °C`;
+  const n = need.peaks.length;
+  const busy = change.working || assign.isPending;
+
+  const setRange = (p: PeakAnswer) =>
+    change.propose({ window: need.window, low: p.range.low, high: p.range.high });
+  const useForRun = (p: PeakAnswer) => {
+    const step = analysis.steps.find((s) => s.id === p.stepId);
+    if (!step) return;
+    assign.mutate(
+      { stepId: p.stepId, body: { expected_version: step.version, window: need.window } },
+      { onSuccess: (r) => r.compute_warning && showWarning(r.compute_warning) },
+    );
+  };
+
+  const question =
+    need.scope === "protocol"
+      ? need.reason === "several"
+        ? `${need.reference} (reference) has ${n} transitions between ${span}. Which one is ΔTm about?`
+        : `${need.reference} (reference) has no transition between ${span}. Its transitions: ${need.peaks.map((p) => fmt(p.value)).join(", ")} °C.`
+      : need.reason === "several"
+        ? `${need.reference} in this run has ${n} transitions between ${span}, unlike earlier runs.`
+        : `${need.reference} in this run has no transition between ${span}, unlike earlier runs.`;
+
+  return (
+    <>
+      <Line text={question}>
+        {canEdit &&
+          need.peaks.map((p) =>
+            protocolMode ? (
+              <Answer key={p.stepId} onClick={() => setRange(p)} disabled={busy}>
+                {need.reason === "several" && need.scope === "protocol"
+                  ? `${fmt(p.value)} °C`
+                  : `Use ${fmt(p.value)} °C`}
+              </Answer>
+            ) : (
+              <Answer key={p.stepId} onClick={() => useForRun(p)} disabled={busy}>
+                Use {fmt(p.value)} °C
+              </Answer>
+            ),
+          )}
+        {canEdit && !protocolMode && <span>for this run.</span>}
+      </Line>
+      {canEdit && need.scope === "run" && !protocolMode && (
+        <Answer variant="link" onClick={() => setProtocolMode(true)}>
+          or change the protocol's range
+        </Answer>
+      )}
+      {canEdit && need.scope === "run" && protocolMode && (
+        <p className="text-xs text-muted-foreground">
+          Pick the transition the protocol's range should read for every run.
+        </p>
+      )}
+      <TransitionRangeConfirm change={change} />
+    </>
+  );
+}
+
+function MarkReference({
+  run,
+  positions,
+  canEdit,
+}: {
+  run: DeltaTmNeedsCardProps["run"];
+  positions: readonly Position[];
+  canEdit: boolean;
+}) {
+  const id = useId();
+  const relabel = useRelabelPositions(run.id);
+  const [chosen, setChosen] = useState<string>("");
+  const mark = () => {
+    const rows = withReference(rowsFromPositions(positions), chosen);
+    relabel.mutate(
+      { positions: buildPositionEdits(positions, rows) },
+      { onSuccess: (r) => r.compute_warning && showWarning(r.compute_warning) },
+    );
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label htmlFor={id}>Which capillary is the protein alone?</label>
+      {canEdit && (
+        <>
+          <Select value={chosen} onValueChange={setChosen}>
+            <SelectTrigger id={id} className="h-8 w-64" aria-label="Reference position">
+              <SelectValue placeholder="Choose the position…" />
+            </SelectTrigger>
+            <SelectContent>
+              {positions.map((p) => (
+                <SelectItem key={p.well_id} value={p.well_id}>
+                  {p.label ? `${p.position_label} · ${p.label}` : p.position_label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Answer onClick={mark} disabled={!chosen || relabel.isPending}>
+            Mark as reference
+          </Answer>
+        </>
+      )}
+    </div>
+  );
+}

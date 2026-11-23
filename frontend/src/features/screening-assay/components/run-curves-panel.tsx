@@ -28,6 +28,7 @@ import {
   pickReach,
 } from "../lib/curve-plot";
 import { EMPTY_SELECTION, type SelectionState, applyClick } from "../lib/curve-selection";
+import { deltaTmNeed, traceSpan } from "../lib/delta-tm-needs";
 import { bandFor, hitWells, splitRunRules } from "../lib/melt-hits";
 import {
   batchDoseCount,
@@ -54,6 +55,7 @@ import { AcceptAllPeaks } from "./accept-all-peaks";
 import { AllSignalsPlot, type SignalMarks } from "./all-signals-plot";
 import { ConcentrationChart } from "./concentration-chart";
 import { CurveViewer } from "./curve-viewer";
+import { DeltaTmNeedsCard } from "./delta-tm-needs-card";
 import { EditLabellingDialog } from "./edit-labelling-dialog";
 import { MeltHitRule } from "./melt-hit-rule";
 import { MeltResultsPanel } from "./melt-results-panel";
@@ -736,6 +738,17 @@ export function RunCurvesPanel({
     </>
   );
 
+  const need = thermalWorkspace
+    ? deltaTmNeed({
+        analysis,
+        signalKey: set.channel,
+        runSignals: set.channels,
+        positions: data.positions,
+        traceSpan: (wellId) => traceSpan(set.curves.get(wellId)?.x ?? []),
+        run,
+      })
+    : null;
+
   if (thermalWorkspace)
     return (
       <div className="@container">
@@ -816,6 +829,20 @@ export function RunCurvesPanel({
           }
           workspace={viewer}
           workspaceScrolls={allSignals}
+          needs={
+            need && (
+              <DeltaTmNeedsCard
+                need={need}
+                analysis={analysis}
+                run={run}
+                positions={data.positions}
+                canEdit={canEdit}
+                onNamePeaks={() => setNamingOpen(true)}
+                onShowSignal={showSignal}
+                onShowPosition={(id) => setSelection({ selected: new Set([id]), anchor: id })}
+              />
+            )
+          }
         />
       </div>
     );

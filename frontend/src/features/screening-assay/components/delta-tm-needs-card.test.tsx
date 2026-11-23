@@ -1,0 +1,212 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DeltaTmNeed } from "../lib/delta-tm-needs";
+import type { MeltingAnalysis } from "../types";
+
+const calls = vi.hoisted(() => ({
+  preview: vi.fn(),
+  change: vi.fn(),
+  assign: vi.fn(),
+  relabel: vi.fn(),
+}));
+vi.mock("../hooks/use-protocols", () => ({
+  fetchTransitionRangePreview: calls.preview,
+  useChangeTransitionRange: () => ({ mutate: calls.change, isPending: false }),
+}));
+vi.mock("../hooks/use-melting-analysis", () => ({
+  useAssignMeltingStep: () => ({ mutate: calls.assign, isPending: false }),
+}));
+vi.mock("../hooks/use-relabel-positions", () => ({
+  useRelabelPositions: () => ({ mutate: calls.relabel, isPending: false }),
+}));
+vi.mock("next/link", () => ({
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+import { DeltaTmNeedsCard } from "./delta-tm-needs-card";
+
+const analysis = {
+  steps: [
+    { id: "s1", well_id: "w-ref", value: 36.6, version: 3 },
+    { id: "s2", well_id: "w-ref", value: 71.3, version: 5 },
+  ],
+} as unknown as MeltingAnalysis;
+
+const position = (well_id: string, label: string, column: number) => ({
+  well_id,
+  position: `A${column}`,
+  row: "A",
+  column,
+  well_type: "sample",
+  batch_id: null,
+  dose: null,
+  label,
+  note: null,
+  registration_number: null,
+  position_label: `Capillary ${column}`,
+});
+const positions = [position("w-ref", "MadR", 1), position("w-2", "16:0-CoA", 2)] as never[];
+
+const pick = (scope: "protocol" | "run"): DeltaTmNeed => ({
+  kind: "pick-peak",
+  scope,
+  reason: "several",
+  window: "Unfolding",
+  low: 20,
+  high: 95,
+  reference: "MadR",
+  peaks: [
+    { stepId: "s1", value: 36.6, range: { low: 25, high: 54 } },
+    { stepId: "s2", value: 71.3, range: { low: 54, high: 95 } },
+  ],
+});
+
+function renderCard(need: DeltaTmNeed, over: Record<string, unknown> = {}) {
+  const props = {
+    need,
+    analysis,
+    run: { id: "r1", protocol_id: "p1", status: "in_progress", is_locked: false },
+    positions,
+    canEdit: true,
+    onNamePeaks: vi.fn(),
+    onShowSignal: vi.fn(),
+    onShowPosition: vi.fn(),
+    ...over,
+  };
+  render(<DeltaTmNeedsCard {...props} />);
+  return props;
+}
+
+// Radix Select calls these on its items; jsdom ships neither.
+beforeAll(() => {
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
+  if (!Element.prototype.hasPointerCapture)
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+  if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = vi.fn();
+});
+
+beforeEach(() => {
+  for (const f of Object.values(calls)) f.mockReset();
+});
+
+describe("DeltaTmNeedsCard", () => {
+  it("on the first run, a picked peak sets the protocol's range at once", async () => {
+    calls.preview.mockResolvedValue({
+      allowed: true,
+      refusal: null,
+      runs_recalculated: 0,
+      runs_losing_delta_tm: 0,
+    });
+    renderCard(pick("protocol"));
+    expect(
+      screen.getByText(
+        "MadR (reference) has 2 transitions between 20–95 °C. Which one is ΔTm about?",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+    await waitFor(() => expect(calls.change).toHaveBeenCalledTimes(1));
+    expect(calls.preview).toHaveBeenCalledWith(
+      "p1",
+      { window: "Unfolding", low: 54, high: 95 },
+      "r1",
+    );
+    expect(calls.change.mock.calls[0][0]).toEqual({ window: "Unfolding", low: 54, high: 95 });
+  });
+
+  it("asks first when other runs would recalculate", async () => {
+    calls.preview.mockResolvedValue({
+      allowed: true,
+      refusal: null,
+      runs_recalculated: 3,
+      runs_losing_delta_tm: 1,
+    });
+    renderCard(pick("protocol"));
+    fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+    expect(
+      await screen.findByText(
+        "This changes Unfolding to 54–95 °C for the protocol. 3 other runs recalculate; 1 loses ΔTm.",
+      ),
+    ).toBeInTheDocument();
+    expect(calls.change).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Change range" }));
+    expect(calls.change).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why the range cannot change once signed-off runs use it", async () => {
+    calls.preview.mockResolvedValue({
+      allowed: false,
+      refusal: "Transition 'Unfolding' is used by approved or locked runs (Run 2026-11-01).",
+      runs_recalculated: 0,
+      runs_losing_delta_tm: 0,
+    });
+    renderCard(pick("protocol"));
+    fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+    expect(
+      await screen.findByRole("link", { name: "Changing the range needs a new protocol version" }),
+    ).toBeInTheDocument();
+    expect(calls.change).not.toHaveBeenCalled();
+  });
+
+  it("on a later run, uses the peak for this run only", () => {
+    renderCard(pick("run"));
+    expect(
+      screen.getByText(/MadR in this run has 2 transitions between 20–95 °C, unlike earlier runs/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
+    expect(calls.assign).toHaveBeenCalledWith(
+      { stepId: "s2", body: { expected_version: 5, window: "Unfolding" } },
+      expect.anything(),
+    );
+    expect(calls.preview).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "or change the protocol's range" }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks the protein-alone capillary as the reference", async () => {
+    renderCard({ kind: "mark-reference", canRelabel: true });
+    expect(screen.getByText("Which capillary is the protein alone?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Capillary 1 · MadR/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as reference" }));
+    const body = calls.relabel.mock.calls[0][0];
+    expect(body.positions).toHaveLength(1);
+    expect(body.positions[0]).toMatchObject({ well_id: "w-ref", new: { well_type: "reference" } });
+  });
+
+  it("explains the reject-and-rework path on a completed run", () => {
+    renderCard({ kind: "mark-reference", canRelabel: false });
+    expect(
+      screen.getByText(
+        "Labels change only while a run is in draft or in progress. To mark a reference, reject the run and rework it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mark as reference" })).not.toBeInTheDocument();
+  });
+
+  it("opens the naming dialog for a transition to name", () => {
+    const props = renderCard({ kind: "name-leftover", reference: "MadR", value: 36.6 });
+    expect(screen.getByText("MadR also has a transition at 36.6 °C.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Name it" }));
+    expect(props.onNamePeaks).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches to the transition's signal, or says the run lacks it", () => {
+    const props = renderCard({
+      kind: "other-signal",
+      signalKey: "f330",
+      label: "330 nm",
+      present: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show it" }));
+    expect(props.onShowSignal).toHaveBeenCalledWith("f330");
+  });
+
+  it("shows the question without answers to a viewer", () => {
+    renderCard(pick("protocol"), { canEdit: false });
+    expect(screen.getByText(/Which one is ΔTm about\?/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "71.3 °C" })).not.toBeInTheDocument();
+  });
+});

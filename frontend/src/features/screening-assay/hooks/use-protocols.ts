@@ -9,6 +9,8 @@ import type {
   ProtocolSummaryResponse,
   ReadoutUsageResponse,
   SetDiscriminatorRequest,
+  TransitionRangeChangedResponse,
+  TransitionRangePreviewResponse,
   UpdateConditionDefinitionRequest,
 } from "@/shared/lib/api/model";
 import { showError, showSuccess } from "@/shared/lib/toast";
@@ -17,7 +19,13 @@ import { unwrapList } from "@/shared/types/pagination";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { referenceKey } from "../lib/protocol-references";
 import type { CreateProtocolInput, Protocol, ProtocolReference } from "../types";
-import { MELTING_ANALYSIS_KEY, PROTOCOLS_KEY } from "./query-keys";
+import {
+  MELTING_ANALYSIS_KEY,
+  PROTOCOLS_KEY,
+  READOUT_DATA_KEY,
+  RUNS_KEY,
+  RUN_KEY,
+} from "./query-keys";
 
 const protocolHooks = createCrudHooks<
   Protocol,
@@ -196,6 +204,52 @@ export function useAddTemperatureWindow(protocolId: string) {
       // Every run of the protocol reads its windows' results from the protocol's windows.
       qc.invalidateQueries({ queryKey: MELTING_ANALYSIS_KEY });
       showSuccess("Transition readouts added");
+    },
+  });
+}
+
+export interface TransitionRange {
+  window: string;
+  low: number;
+  high: number;
+}
+
+/** GET …/temperature-windows/{window}/range-change: what moving a transition's range would do
+ *  to the protocol's other runs (``runId`` is the run asking, left out). Changes nothing. */
+export function fetchTransitionRangePreview(
+  protocolId: string,
+  { window, low, high }: TransitionRange,
+  runId?: string,
+) {
+  return customInstance<TransitionRangePreviewResponse>({
+    url: `${API_V1}/protocols/${protocolId}/temperature-windows/${encodeURIComponent(window)}/range-change`,
+    method: "GET",
+    params: { low, high, ...(runId ? { run_id: runId } : {}) },
+  });
+}
+
+/** PATCH …/temperature-windows/{window}: move a transition's range; the protocol's open runs
+ *  with traces are recalculated. */
+export function useChangeTransitionRange(protocolId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ window, low, high }: TransitionRange) =>
+      customInstance<TransitionRangeChangedResponse>({
+        url: `${API_V1}/protocols/${protocolId}/temperature-windows/${encodeURIComponent(window)}`,
+        method: "PATCH",
+        data: { low, high },
+      }),
+    onSuccess: (_, { window, low, high }) => {
+      for (const queryKey of [
+        PROTOCOLS_KEY,
+        MELTING_ANALYSIS_KEY,
+        READOUT_DATA_KEY,
+        RUNS_KEY,
+        RUN_KEY,
+      ]) {
+        qc.invalidateQueries({ queryKey });
+      }
+      showSuccess(`${window} now reads ${low}–${high} °C`);
     },
   });
 }

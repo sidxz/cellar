@@ -221,9 +221,11 @@ function choose(name: string, option: string) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
-function analysisSetting(name: string) {
-  fireEvent.keyDown(screen.getByRole("button", { name: "Analysis settings" }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name }));
+/** The thermal header's analysis buttons: Transitions names them, Labels edits the labelling. */
+function analysisSetting(name: "Name transitions" | "Edit labeling") {
+  fireEvent.click(
+    screen.getByRole("button", { name: name === "Edit labeling" ? "Labels" : "Transitions" }),
+  );
 }
 
 const drawnWells = () => lastPlot().data.map((t) => t.meta);
@@ -632,12 +634,13 @@ describe("RunCurvesPanel", () => {
       expect(saveStep).not.toHaveBeenCalled();
     });
 
-    it("the no-window note opens the setting up of windows", () => {
+    it("with no transition, the ΔTm card opens the naming of transitions", () => {
       withAnalysis({}, 0);
       render(<RunCurvesPanel runId="r1" run={RUN} />);
       expect(screen.queryByTestId("name-peaks")).not.toBeInTheDocument();
-      const note = screen.getByText(/^No transition named on this signal\./);
-      fireEvent.click(within(note).getByRole("button", { name: "Name transitions" }));
+      const card = screen.getByRole("region", { name: "What ΔTm still needs" });
+      expect(within(card).getByText("Name the transition ΔTm is about.")).toBeInTheDocument();
+      fireEvent.click(within(card).getByRole("button", { name: "Name transitions" }));
       expect(screen.getByTestId("name-peaks")).toBeInTheDocument();
     });
 
@@ -671,8 +674,9 @@ describe("RunCurvesPanel", () => {
       canEdit.value = false;
       withAnalysis({}, 0);
       const none = render(<RunCurvesPanel runId="r1" run={RUN} />);
-      expect(screen.getByText("No transition named on this signal.")).toBeInTheDocument();
+      expect(screen.getByText("Name the transition ΔTm is about.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /name transitions/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Transitions" })).not.toBeInTheDocument();
       expect(naming).toHaveLength(0);
       none.unmount();
       // Nor the quiet Edit beside a window that is already there.
@@ -1417,7 +1421,8 @@ describe("thermal workspace", () => {
     expect(screen.getByRole("button", { name: "Next unreviewed" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Mark reviewed" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Review actions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Analysis settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Transitions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Labels" })).toBeNull();
     expect(saveStep).not.toHaveBeenCalled();
   });
 });

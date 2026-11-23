@@ -2,12 +2,6 @@
 
 import { Button } from "@/shared/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/shared/components/ui/dropdown-menu";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -15,7 +9,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { cn } from "@/shared/lib/utils";
-import { ChevronDown, Settings2 } from "lucide-react";
+import { Settings2, Tags } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { CurvePosition } from "../lib/curve-plot";
 import { type SelectionState, applyClick } from "../lib/curve-selection";
@@ -74,6 +68,8 @@ export interface MeltResultsPanelProps {
   workspaceScrolls?: boolean;
   signalControl?: ReactNode;
   exportAction?: ReactNode;
+  /** What ΔTm still needs on this run, above the results (thermal layout). */
+  needs?: ReactNode;
   onEditLabelling?: () => void;
   editLabellingRefusal?: string | null;
 }
@@ -101,6 +97,7 @@ export function MeltResultsPanel({
   exportAction,
   onEditLabelling,
   editLabellingRefusal,
+  needs,
 }: MeltResultsPanelProps) {
   const thermal = workspace !== undefined;
   // The window last chosen by name; kept across signals and used where it exists.
@@ -287,30 +284,24 @@ export function MeltResultsPanel({
             </Select>
           )}
           <div className="ml-auto flex items-center gap-2">
-            {(onNamePeaks || onEditLabelling) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" size="sm" variant="outline">
-                    <Settings2 className="size-4" />
-                    Analysis settings
-                    <ChevronDown className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {onNamePeaks && (
-                    <DropdownMenuItem onSelect={onNamePeaks}>Name transitions</DropdownMenuItem>
-                  )}
-                  {onEditLabelling && (
-                    <DropdownMenuItem
-                      disabled={!!editLabellingRefusal}
-                      title={editLabellingRefusal ?? undefined}
-                      onSelect={onEditLabelling}
-                    >
-                      Edit labeling
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+            {onNamePeaks && (
+              <Button type="button" size="sm" variant="outline" onClick={onNamePeaks}>
+                <Settings2 className="size-4" />
+                Transitions
+              </Button>
+            )}
+            {onEditLabelling && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!!editLabellingRefusal}
+                title={editLabellingRefusal ?? undefined}
+                onClick={onEditLabelling}
+              >
+                <Tags className="size-4" />
+                Labels
+              </Button>
             )}
             {exportAction}
           </div>
@@ -326,16 +317,7 @@ export function MeltResultsPanel({
           onSelect={(ids) => onSelectionChange({ selected: new Set(ids), anchor: ids[0] ?? null })}
           hitRule={hitRule}
         />
-        {windows.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No transition named on this signal.
-            {onNamePeaks && (
-              <Button type="button" variant="link" size="sm" onClick={onNamePeaks}>
-                Name transitions
-              </Button>
-            )}
-          </p>
-        )}
+        {needs}
         <div className="grid items-start gap-6 @[1100px]:grid-cols-12">
           <div className="min-w-0 space-y-3 @[1100px]:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
