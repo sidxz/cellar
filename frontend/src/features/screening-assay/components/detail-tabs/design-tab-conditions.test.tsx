@@ -28,6 +28,7 @@ vi.mock("./protocol-control-convention-card", () => ({
 }));
 vi.mock("../condition-group-table", () => ({ ConditionGroupTable: () => null }));
 vi.mock("../temperature-window-dialog", () => ({ TemperatureWindowDialog: () => null }));
+vi.mock("../../hooks/use-instrument-import", () => ({ useInstrumentSignals: () => [] }));
 vi.mock("../../hooks/use-curve-positions", () => ({
   useCurvePositions: () => ({ data: undefined }),
 }));
@@ -153,11 +154,11 @@ describe("DesignTab condition dialog", () => {
 });
 
 describe("DesignTab transition button", () => {
-  it("is offered only on a protocol whose runs have traces", () => {
+  it("is offered before any run has traces, and not on a locked protocol", () => {
     const { unmount } = render(<DesignTab protocol={protocol} protocolId="p1" />);
-    expect(screen.queryByRole("button", { name: /Transition/ })).not.toBeInTheDocument();
-    unmount();
-    render(<DesignTab protocol={{ ...protocol, has_measured_curves: true }} protocolId="p1" />);
     expect(screen.getByRole("button", { name: /Transition/ })).toBeInTheDocument();
+    unmount();
+    render(<DesignTab protocol={{ ...protocol, is_locked: true }} protocolId="p1" />);
+    expect(screen.queryByRole("button", { name: /Transition/ })).not.toBeInTheDocument();
   });
 });

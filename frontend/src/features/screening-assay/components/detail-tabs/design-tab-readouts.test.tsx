@@ -1,5 +1,5 @@
 import type { ReadoutUsageResponse } from "@/shared/lib/api/model";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Protocol } from "../../types";
 import { DesignTab } from "./design-tab";
@@ -9,9 +9,15 @@ const usage = vi.hoisted(() => ({
   hook: vi.fn<(protocolId: string, enabled: boolean) => { data?: ReadoutUsageResponse[] }>(),
 }));
 
+const range = vi.hoisted(() => ({ preview: vi.fn(), change: vi.fn() }));
+vi.mock("../../hooks/use-instrument-import", () => ({
+  useInstrumentSignals: () => [{ key: "ratio", label: "Ratio 350/330" }],
+}));
 vi.mock("../../hooks/use-protocols", () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false });
   return {
+    fetchTransitionRangePreview: range.preview,
+    useChangeTransitionRange: () => ({ mutate: range.change, isPending: false }),
     useAddReadoutDefinition: idle,
     useRemoveReadoutDefinition: () => ({ mutate: remove.mutate, isPending: false }),
     useUpdateReadoutDefinition: idle,
@@ -160,5 +166,73 @@ describe("DesignTab readouts elsewhere", () => {
     render(<DesignTab protocol={protocol({ status: "retired" })} protocolId="p1" />);
     expect(usage.hook).toHaveBeenCalledWith("p1", false);
     expect(deleteButton("Sginal")).not.toBeInTheDocument();
+  });
+});
+
+describe("DesignTab transitions", () => {
+  const melt = (id: string, name: string, measure: string) => ({
+    ...readout(id, name),
+    unit: "°C",
+    melt_config: { window: "Unfolding", measure, channel_key: "ratio", low: 20, high: 95 },
+  });
+  const thermal = (over: object = {}) =>
+    protocol({
+      has_measured_curves: false,
+      readout_definitions: [
+        melt("tm", "Tm (Unfolding)", "tm"),
+        melt("dtm", "ΔTm (Unfolding)", "delta_tm"),
+      ],
+      ...over,
+    });
+
+  beforeEach(() => {
+    usage.hook.mockReturnValue({ data: [] });
+    range.preview.mockReset();
+    range.change.mockReset();
+  });
+
+  it("offers a new transition before any run has traces", () => {
+    render(<DesignTab protocol={thermal()} protocolId="p1" />);
+    expect(screen.getByRole("button", { name: "Transition" })).toBeInTheDocument();
+    expect(screen.getAllByText("Transition Unfolding: 20–95 °C, Ratio 350/330")).toHaveLength(2);
+  });
+
+  it("changes a transition's range in place when no other run is affected", async () => {
+    range.preview.mockResolvedValue({
+      allowed: true,
+      refusal: null,
+      runs_recalculated: 0,
+      runs_losing_delta_tm: 0,
+    });
+    render(<DesignTab protocol={thermal()} protocolId="p1" />);
+    expect(screen.getAllByRole("button", { name: "Change Unfolding range" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Change Unfolding range" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Low (°C)" }), {
+      target: { value: "54" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save range" }));
+    await waitFor(() => expect(range.change).toHaveBeenCalledTimes(1));
+    expect(range.change.mock.calls[0][0]).toEqual({ window: "Unfolding", low: 54, high: 95 });
+  });
+
+  it("says why when signed-off runs hold the range", async () => {
+    range.preview.mockResolvedValue({
+      allowed: false,
+      refusal: "Transition 'Unfolding' is used by approved or locked runs (Run 2026-11-01).",
+      runs_recalculated: 0,
+      runs_losing_delta_tm: 0,
+    });
+    render(<DesignTab protocol={thermal()} protocolId="p1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Change Unfolding range" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save range" }));
+    expect(await screen.findByText(/used by approved or locked runs/)).toBeInTheDocument();
+    expect(range.change).not.toHaveBeenCalled();
+  });
+
+  it("offers no range change on a locked protocol", () => {
+    render(<DesignTab protocol={thermal({ is_locked: true })} protocolId="p1" />);
+    expect(
+      screen.queryByRole("button", { name: "Change Unfolding range" }),
+    ).not.toBeInTheDocument();
   });
 });

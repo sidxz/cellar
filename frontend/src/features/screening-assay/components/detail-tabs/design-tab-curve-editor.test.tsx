@@ -31,6 +31,7 @@ vi.mock("./protocol-control-convention-card", () => ({
 }));
 vi.mock("../condition-group-table", () => ({ ConditionGroupTable: () => null }));
 vi.mock("../temperature-window-dialog", () => ({ TemperatureWindowDialog: () => null }));
+vi.mock("../../hooks/use-instrument-import", () => ({ useInstrumentSignals: () => [] }));
 vi.mock("../../hooks/use-curve-positions", () => ({
   useCurvePositions: () => ({ data: undefined }),
 }));

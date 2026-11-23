@@ -24,6 +24,7 @@ import type { AddTemperatureWindowRequest } from "@/shared/lib/api/model";
 import { Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useCurvePositions } from "../hooks/use-curve-positions";
+import { useInstrumentSignals } from "../hooks/use-instrument-import";
 import { useAddTemperatureWindow } from "../hooks/use-protocols";
 import type { MeltConfig, ReadoutDefinition } from "../types";
 import { Segmented } from "./segmented";
@@ -105,14 +106,16 @@ export function TemperatureWindowDialog({
     reset();
   }, [open, reset]);
 
-  // Runs share channels; list each signal once.
+  // Runs share channels; list each signal once. Before any run has traces, the signals the
+  // instrument formats carry.
+  const signals = useInstrumentSignals();
   const channels = useMemo(() => {
     const byKey = new Map<string, string>();
     for (const run of data?.runs ?? []) {
       for (const c of run.channels) if (!byKey.has(c.key)) byKey.set(c.key, c.label);
     }
-    return [...byKey].map(([key, label]) => ({ key, label }));
-  }, [data]);
+    return byKey.size > 0 ? [...byKey].map(([key, label]) => ({ key, label })) : signals;
+  }, [data, signals]);
 
   // The protocol's windows and the values each already has.
   const windows = useMemo(() => {
@@ -235,7 +238,7 @@ export function TemperatureWindowDialog({
 
         {channels.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Import a run with traces first; the transition's signal comes from its traces.
+            No instrument format lists a signal to read a transition on.
           </p>
         ) : (
           <div className="grid gap-4 py-2">
