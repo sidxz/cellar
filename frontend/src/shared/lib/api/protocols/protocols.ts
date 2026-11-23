@@ -45,6 +45,7 @@ import type {
   NamePreviewRequest,
   NamePreviewResponse,
   PaginatedResponseProtocolResponse,
+  PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams,
   ProtocolCollectionGapApiV1ProtocolsProtocolIdCollectionsCollectionIdGapGetParams,
   ProtocolReferenceRequest,
   ProtocolResponse,
@@ -59,6 +60,9 @@ import type {
   SetDiscriminatorRequest,
   SetOntologyAnnotationRequest,
   SimilarProtocolResponse,
+  TransitionRangeChangedResponse,
+  TransitionRangePreviewResponse,
+  TransitionRangeRequest,
   UpdateConditionDefinitionRequest,
   UpdateProtocolRequest,
   UpdateReadoutDefinitionRequest
@@ -2051,6 +2055,197 @@ export const useAddTemperatureWindowApiV1ProtocolsProtocolIdTemperatureWindowsPo
       return useMutation(getAddTemperatureWindowApiV1ProtocolsProtocolIdTemperatureWindowsPostMutationOptions(options), queryClient);
     }
     /**
+ * Move a transition's range; the protocol's open runs with traces are recalculated.
+ * @summary Change Transition Range
+ */
+export const changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch = (
+    protocolId: string,
+    window: string,
+    transitionRangeRequest: TransitionRangeRequest,
+ signal?: AbortSignal
+) => {
+
+
+      return customInstance<TransitionRangeChangedResponse>(
+      {url: `/api/v1/protocols/${protocolId}/temperature-windows/${window}`, method: 'PATCH',
+      headers: {'Content-Type': 'application/json', },
+      data: transitionRangeRequest, signal
+    },
+      );
+    }
+
+
+
+
+export const getChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationKey = () => ['changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch'] as const;
+
+export const getChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationOptions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch>>, TError,ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationVariables, TContext>, }
+): UseMutationOptions<Awaited<ReturnType<typeof changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch>>, TError,ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationVariables, TContext> => {
+
+const mutationKey = getChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationKey();
+const {mutation: mutationOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch>>, ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationVariables> = (props) => {
+          const {protocolId,window,data} = props ?? {};
+
+          return  changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch(protocolId,window,data,)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationResult = NonNullable<Awaited<ReturnType<typeof changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch>>>
+    export type ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationBody = TransitionRangeRequest
+    export type ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationError = HTTPValidationError
+    export type ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationVariables = {protocolId: string;window: string;data: TransitionRangeRequest}
+
+    /**
+ * Move a transition's range; the protocol's open runs with traces are recalculated.
+ * @summary Change Transition Range
+ */
+export const useChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch>>, TError,ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationVariables, TContext>, }
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof changeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatch>>,
+        TError,
+        ChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getChangeTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowPatchMutationOptions(options), queryClient);
+    }
+    /**
+ * What moving a transition's range would do, without doing it.
+ * @summary Preview Transition Range
+ */
+export const previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet = (
+    protocolId: string,
+    window: string,
+    params: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams,
+ signal?: AbortSignal
+) => {
+
+
+      return customInstance<TransitionRangePreviewResponse>(
+      {url: `/api/v1/protocols/${protocolId}/temperature-windows/${window}/range-change`, method: 'GET',
+        params, signal
+    },
+      );
+    }
+
+
+
+
+export const getPreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetQueryKey = (protocolId: string,
+    window: string,
+    params?: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams,) => {
+    return [
+    `/api/v1/protocols/${protocolId}/temperature-windows/${window}/range-change`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetQueryOptions = <TData = Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError = HTTPValidationError>(protocolId: string,
+    window: string,
+    params: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError, TData>>, }
+) => {
+
+const {query: queryOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetQueryKey(protocolId,window,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>> = ({ signal }) => previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet(protocolId,window,params, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: protocolId !== null && protocolId !== undefined && window !== null && window !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetQueryResult = NonNullable<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>>
+export type PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetQueryError = HTTPValidationError
+
+
+/**
+ * What moving a transition's range would do, without doing it.
+ * @summary Preview Transition Range
+ */
+export function usePreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet<TData = Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError = HTTPValidationError>(
+ protocolId: string,
+    window: string,
+    params: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>,
+          TError,
+          Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * What moving a transition's range would do, without doing it.
+ * @summary Preview Transition Range
+ */
+export function usePreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet<TData = Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError = HTTPValidationError>(
+ protocolId: string,
+    window: string,
+    params: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>,
+          TError,
+          Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>
+        > , 'initialData'
+      >, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * What moving a transition's range would do, without doing it.
+ * @summary Preview Transition Range
+ */
+export function usePreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet<TData = Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError = HTTPValidationError>(
+ protocolId: string,
+    window: string,
+    params: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError, TData>>, }
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * What moving a transition's range would do, without doing it.
+ * @summary Preview Transition Range
+ */
+export function usePreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet<TData = Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError = HTTPValidationError>(
+ protocolId: string,
+    window: string,
+    params: PreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGet>>, TError, TData>>, }
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPreviewTransitionRangeApiV1ProtocolsProtocolIdTemperatureWindowsWindowRangeChangeGetQueryOptions(protocolId,window,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
  * What uses each readout of a protocol. On a published, unlocked protocol a
  * readout nothing uses can still be renamed, restructured or removed.
  * @summary Get Readout Usage
