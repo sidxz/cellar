@@ -1167,6 +1167,46 @@ class Protocol(AggregateRoot):
                     "they must share channel and limits and differ in what they measure"
                 )
 
+    def change_window_range(
+        self, window: str, low: float, high: float, *, signed_off_runs: Sequence[str]
+    ) -> None:
+        """Move a transition's range on every readout of it at once.
+
+        A draft changes freely. A published, unlocked protocol changes it until a run that is
+        approved or locked holds values of the transition (``signed_off_runs`` names those runs,
+        found by the caller): from then on the range is part of signed-off results and a change
+        needs a new protocol version. Locked and retired protocols change nothing.
+        """
+        self._guard_metadata_mutable()
+        readouts = [
+            rd
+            for rd in self.readout_definitions
+            if rd.melt_config is not None and rd.melt_config.window == window
+        ]
+        if not readouts:
+            raise NotFoundError("Transition", window)
+        if self.status != ProtocolStatus.DRAFT and signed_off_runs:
+            raise ConflictError(
+                f"Transition '{window}' is used by approved or locked runs "
+                f"({', '.join(signed_off_runs)}). Change its range in a new protocol version."
+            )
+        old = readouts[0].melt_config
+        assert old is not None
+        moved = [replace(rd.melt_config, low=low, high=high) for rd in readouts]  # validates
+        for rd, cfg in zip(readouts, moved, strict=True):
+            rd.melt_config = cfg
+        self.updated_at = datetime.now(UTC)
+        self.register_event(
+            ProtocolUpdated(
+                aggregate_id=self.id,
+                aggregate_type="Protocol",
+                workspace_id=self.workspace_id,
+                field=f"Transition '{window}' range",
+                old_value=f"{old.low:g} to {old.high:g} °C",
+                new_value=f"{low:g} to {high:g} °C",
+            )
+        )
+
     def series_readout_names(self) -> frozenset[str]:
         """Readouts holding one descriptive value per batch (not per position)."""
         return frozenset(

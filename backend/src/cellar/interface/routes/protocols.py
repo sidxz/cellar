@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
+from returns.result import Success
 
 from cellar.application.screening._dose_response_config_serde import (
     serialize_dose_response_config,
@@ -82,6 +83,10 @@ from cellar.application.screening.resolve_target_links import (
     GetProtocolTargetsQuery,
     ResolveProtocolTargetsQuery,
 )
+from cellar.application.screening.transition_range import (
+    ChangeTransitionRangeCommand,
+    PreviewTransitionRangeQuery,
+)
 from cellar.application.screening.transition_readouts import TransitionSpec
 from cellar.application.shared.change_owner import ChangeOwnerCommand
 from cellar.application.shared.sentinel import UNSET
@@ -99,6 +104,7 @@ from cellar.interface.dependencies import (
     AddTemperatureWindowDep,
     AuthDep,
     ChangeProtocolOwnerDep,
+    ChangeTransitionRangeDep,
     ConditionGroupingServiceDep,
     CorrectProtocolDep,
     CreateProtocolDep,
@@ -116,6 +122,7 @@ from cellar.interface.dependencies import (
     ListProtocolVocabularyDep,
     LockProtocolDep,
     PreviewProtocolNameDep,
+    PreviewTransitionRangeDep,
     PublishProtocolDep,
     RemoveConditionDefinitionDep,
     RemoveControlLayoutDep,
@@ -582,6 +589,26 @@ class UpdateReadoutDefinitionRequest(BaseModel):
 
 class AddTemperatureWindowRequest(TransitionRequest):
     pass
+
+
+class TransitionRangeRequest(BaseModel):
+    low: float
+    high: float
+
+
+class TransitionRangeChangedResponse(BaseModel):
+    protocol: ProtocolResponse
+    # Runs of the protocol (with traces, not approved or locked) recalculated after the change.
+    runs_recalculated: int
+
+
+class TransitionRangePreviewResponse(BaseModel):
+    allowed: bool
+    # Why the change is refused (approved or locked runs use the transition); null when allowed.
+    refusal: str | None
+    # Other runs a change would recalculate, and how many of them would lose their ΔTm.
+    runs_recalculated: int
+    runs_losing_delta_tm: int
 
 
 # ---------------------------------------------------------------------------
@@ -1377,6 +1404,70 @@ async def add_temperature_window(
     )
     result = await uc(cmd, auth=auth)
     return await _protocol_response(targets_uc, auth, result)
+
+
+@router.patch(
+    "/protocols/{protocol_id}/temperature-windows/{window}",
+    response_model=TransitionRangeChangedResponse,
+    tags=["protocols"],
+)
+async def change_transition_range(
+    protocol_id: uuid.UUID,
+    window: str,
+    body: TransitionRangeRequest,
+    auth: AuthDep,
+    targets_uc: ResolveProtocolTargetsDep,
+    uc: ChangeTransitionRangeDep,
+) -> TransitionRangeChangedResponse:
+    """Move a transition's range; the protocol's open runs with traces are recalculated."""
+    cmd = ChangeTransitionRangeCommand(
+        workspace_id=auth.workspace_id,
+        protocol_id=protocol_id,
+        window=window,
+        low=body.low,
+        high=body.high,
+    )
+    changed = result_to_response(await uc(cmd, auth=auth))
+    return TransitionRangeChangedResponse(
+        protocol=await _protocol_response(targets_uc, auth, Success(changed.protocol)),
+        runs_recalculated=changed.runs_recalculated,
+    )
+
+
+@router.get(
+    "/protocols/{protocol_id}/temperature-windows/{window}/range-change",
+    response_model=TransitionRangePreviewResponse,
+    tags=["protocols"],
+)
+async def preview_transition_range(
+    protocol_id: uuid.UUID,
+    window: str,
+    low: float,
+    high: float,
+    auth: AuthDep,
+    uc: PreviewTransitionRangeDep,
+    run_id: uuid.UUID | None = None,
+) -> TransitionRangePreviewResponse:
+    """What moving a transition's range would do, without doing it."""
+    preview = result_to_response(
+        await uc(
+            PreviewTransitionRangeQuery(
+                workspace_id=auth.workspace_id,
+                protocol_id=protocol_id,
+                window=window,
+                low=low,
+                high=high,
+                run_id=run_id,
+            ),
+            auth=auth,
+        )
+    )
+    return TransitionRangePreviewResponse(
+        allowed=preview.allowed,
+        refusal=preview.refusal,
+        runs_recalculated=preview.runs_recalculated,
+        runs_losing_delta_tm=preview.runs_losing_delta_tm,
+    )
 
 
 @router.delete(

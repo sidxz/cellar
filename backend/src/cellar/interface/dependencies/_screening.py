@@ -147,6 +147,10 @@ from cellar.application.screening.set_run_hit_criteria import (
 )
 from cellar.application.screening.suggest_from_method import SuggestFromMethod
 from cellar.application.screening.sync_targets import SyncTargetsFromProtCellar
+from cellar.application.screening.transition_range import (
+    ChangeTransitionRange,
+    PreviewTransitionRange,
+)
 from cellar.application.screening.update_run import UpdateRun
 
 from ._core import _get_use_case
@@ -164,6 +168,7 @@ __all__ = [
     "ApproveRunDep",
     "BulkCreateReadoutDataDep",
     "ChangeProtocolOwnerDep",
+    "ChangeTransitionRangeDep",
     "ClassifyDoseResponseCurveDep",
     "CompleteRunDep",
     # Runs
@@ -233,6 +238,7 @@ __all__ = [
     "PreviewProtocolNameDep",
     "PreviewSummaryFileDep",
     "PreviewSummaryImportDep",
+    "PreviewTransitionRangeDep",
     "PublishProtocolDep",
     "ReadoutCalculationEngineDep",
     "RederiveAllProtocolNamesDep",
@@ -363,6 +369,12 @@ UpdateReadoutDefinitionDep = Annotated[
 GetReadoutUsageDep = Annotated[GetReadoutUsage, Depends(_get_use_case(GetReadoutUsage))]
 AddTemperatureWindowDep = Annotated[
     AddTemperatureWindow, Depends(_get_use_case(AddTemperatureWindow))
+]
+ChangeTransitionRangeDep = Annotated[
+    ChangeTransitionRange, Depends(_get_use_case(ChangeTransitionRange))
+]
+PreviewTransitionRangeDep = Annotated[
+    PreviewTransitionRange, Depends(_get_use_case(PreviewTransitionRange))
 ]
 AddConditionDefinitionDep = Annotated[
     AddConditionDefinition, Depends(_get_use_case(AddConditionDefinition))

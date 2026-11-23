@@ -227,6 +227,10 @@ from cellar.application.screening.suggest_from_method import MethodReader, Sugge
 from cellar.application.screening.sync_targets import SyncFreshness, SyncTargetsFromProtCellar
 from cellar.application.screening.target_renamed_handler import TargetRenamedHandler
 from cellar.application.screening.target_source import TargetSource
+from cellar.application.screening.transition_range import (
+    ChangeTransitionRange,
+    PreviewTransitionRange,
+)
 from cellar.application.screening.update_run import UpdateRun
 from cellar.application.shared.molecule_resolver import MoleculeResolver
 from cellar.application.shared.org_directory import OrgDirectoryPort
@@ -334,6 +338,9 @@ from cellar.infrastructure.persistence.sqlalchemy.screening_assay.run_repository
 )
 from cellar.infrastructure.persistence.sqlalchemy.screening_assay.target_repository import (
     SQLAlchemyTargetRepository,
+)
+from cellar.infrastructure.persistence.sqlalchemy.screening_assay.transition_runs_reader import (
+    SQLAlchemyTransitionRunsReader,
 )
 from cellar.infrastructure.persistence.sqlalchemy.visualization.dataset_reader import (
     SQLAlchemyVisualizationDatasetReader,
@@ -573,6 +580,31 @@ def register_screening(container: Container) -> None:
 
     container.define(GetReadoutUsage, _get_readout_usage)
     container.define(AddTemperatureWindow, _protocol_cmd(AddTemperatureWindow))
+
+    def _change_transition_range(c: Container):
+        uow = AsyncUnitOfWork(c[async_sessionmaker])
+        return ChangeTransitionRange(
+            uow=uow,
+            repo=SQLAlchemyProtocolRepository(uow),
+            runs=SQLAlchemyTransitionRunsReader(uow),
+            recompute=c[RecomputeRun],
+            dispatcher=c[EventDispatcher],
+        )
+
+    container.define(ChangeTransitionRange, _change_transition_range)
+
+    def _preview_transition_range(c: Container):
+        uow = AsyncUnitOfWork(c[async_sessionmaker])
+        return PreviewTransitionRange(
+            uow=uow,
+            repo=SQLAlchemyProtocolRepository(uow),
+            runs=SQLAlchemyTransitionRunsReader(uow),
+            run_repo=SQLAlchemyRunRepository(uow),
+            step_repo=SQLAlchemyMeltingStepRepository(uow),
+            curve_repo=SQLAlchemyMeasuredCurveRepository(uow),
+        )
+
+    container.define(PreviewTransitionRange, _preview_transition_range)
 
     container.define(AddConditionDefinition, _protocol_cmd(AddConditionDefinition))
     container.define(RemoveConditionDefinition, _protocol_cmd(RemoveConditionDefinition))
