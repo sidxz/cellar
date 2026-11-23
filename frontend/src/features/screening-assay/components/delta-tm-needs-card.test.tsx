@@ -167,7 +167,7 @@ describe("DeltaTmNeedsCard", () => {
 
   it("marks the protein-alone capillary as the reference", async () => {
     renderCard({ kind: "mark-reference", canRelabel: true });
-    expect(screen.getByText("Which capillary is the protein alone?")).toBeInTheDocument();
+    expect(screen.getByText("Which position is the protein alone?")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
     fireEvent.click(await screen.findByRole("option", { name: /Capillary 1 · MadR/ }));
     fireEvent.click(screen.getByRole("button", { name: "Mark as reference" }));

@@ -597,8 +597,8 @@ async def test_instrument_file_formats_lists_the_readers(client: AsyncClient) ->
             for r in default_readers()
         ]
     }
-    prometheus = next(f for f in resp.json()["formats"] if f["id"].startswith("nanotemper"))
-    assert prometheus["signals"][0] == {"key": "ratio", "label": "Ratio 350/330"}
+    thermal = next(f for f in resp.json()["formats"] if f["signals"])
+    assert thermal["signals"][0] == {"key": "ratio", "label": "Ratio 350/330"}
     assert all(f["hint"] for f in resp.json()["formats"])
 
 

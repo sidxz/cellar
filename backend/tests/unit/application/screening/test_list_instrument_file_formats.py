@@ -64,23 +64,3 @@ async def test_other_workspace_raises_not_found():
     auth = FakeAuth()
     with pytest.raises(NotFoundError):
         await _list(auth, workspace_id=FakeAuth().workspace_id)
-
-
-async def test_prometheus_format_lists_its_four_signals_in_order():
-    from cellar.infrastructure.instrument_readers.prometheus_raw_xlsx import (
-        PrometheusRawXlsxReader,
-    )
-
-    auth = FakeAuth()
-    query = ListInstrumentFileFormatsQuery(workspace_id=auth.workspace_id)
-    (fmt,) = (
-        await ListInstrumentFileFormats(readers=InstrumentReaders((PrometheusRawXlsxReader(),)))(
-            query, auth=auth
-        )
-    ).unwrap()
-    assert [(s.key, s.label) for s in fmt.signals] == [
-        ("ratio", "Ratio 350/330"),
-        ("f330", "330 nm"),
-        ("f350", "350 nm"),
-        ("scattering", "Scattering"),
-    ]

@@ -573,6 +573,7 @@ LEFT_ALONE: dict[str, str] = {
     "protocol_forms.condition_templates": _NO_IDS,
     "protocol_forms.ontology_defaults": _NO_IDS,
     "protocol_forms.readout_templates": _NO_IDS,
+    "protocol_forms.transition_templates": _NO_IDS,
     "protocols.fingerprint": _NO_IDS,
     "reaction_steps.condition_additional": _NO_IDS,
     "readout_definitions.pick_list_values": _NO_IDS,

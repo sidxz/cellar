@@ -232,7 +232,7 @@ function MarkReference({
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label htmlFor={id}>Which capillary is the protein alone?</label>
+      <label htmlFor={id}>Which position is the protein alone?</label>
       {canEdit && (
         <>
           <Select value={chosen} onValueChange={setChosen}>
