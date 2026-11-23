@@ -21,7 +21,24 @@ vi.mock("@/features/attachment", () => ({
 vi.mock("@/shared/hooks/use-current-user", () => ({ useCanEdit: () => state.canEdit }));
 vi.mock("./edit-qc-metrics-dialog", () => ({ EditQcMetricsDialog: () => null }));
 vi.mock("./grid-import-dialog", () => ({ GridImportDialog: () => null }));
-vi.mock("./instrument-import-wizard", () => ({ InstrumentImportWizard: () => null }));
+vi.mock("./instrument-import-wizard", () => ({
+  InstrumentImportWizard: ({ open }: { open: boolean }) =>
+    open ? <div>Instrument import wizard</div> : null,
+}));
+vi.mock("../hooks/use-instrument-import", () => ({
+  useInstrumentFileFormats: () => ({
+    data: {
+      formats: [
+        {
+          id: "nanotemper-prometheus-raw-xlsx",
+          label: "NanoTemper Prometheus raw export (.xlsx)",
+          hint: "Export the raw data from the instrument's software as an Excel workbook.",
+          signals: [{ key: "ratio", label: "Ratio 350/330" }],
+        },
+      ],
+    },
+  }),
+}));
 vi.mock("./plate-heatmap", () => ({ PlateHeatmap: () => null }));
 vi.mock("./plate-map-viewer", () => ({
   PlateMapViewer: ({ plate }: { plate: { plate_number: number } }) => (
@@ -311,5 +328,31 @@ describe("RunDataPanel holder awareness", () => {
     expect(screen.queryByRole("button", { name: /^import$/i })).not.toBeInTheDocument();
     selectTab("Quality");
     expect(screen.queryByRole("button", { name: "Edit Metrics" })).not.toBeInTheDocument();
+  });
+});
+
+describe("RunDataPanel on an empty thermal run", () => {
+  const thermal = {
+    readout_definitions: [
+      { name: "Tm (Unfolding)", data_type: "numeric", melt_config: { window: "Unfolding" } },
+    ],
+  };
+
+  it("starts with the instrument import instead of an empty table", () => {
+    state.protocol = thermal;
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    render(<RunDataPanel run={run} />);
+    expect(screen.getByText("Import your instrument file")).toBeVisible();
+    expect(screen.getByText(/Export the raw data from the instrument/)).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Filter results" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import instrument file" }));
+    expect(screen.getByText("Instrument import wizard")).toBeInTheDocument();
+  });
+
+  it("keeps the usual view for an empty run on any other protocol", () => {
+    state.protocol = { readout_definitions: [{ name: "MIC", data_type: "numeric" }] };
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    render(<RunDataPanel run={run} />);
+    expect(screen.queryByText("Import your instrument file")).not.toBeInTheDocument();
   });
 });

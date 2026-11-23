@@ -2,6 +2,7 @@
 
 import { AttachmentList, FileUploadZone } from "@/features/attachment";
 import { DetailTabsContent, DetailTabsList } from "@/shared/components/detail-tabs";
+import { EmptyState } from "@/shared/components/empty-state";
 import { Button } from "@/shared/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui/card";
 import {
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useDoseResponseByRun } from "../hooks/use-dose-response";
+import { useInstrumentFileFormats } from "../hooks/use-instrument-import";
 import { usePlateMap } from "../hooks/use-plate-setup";
 import { useProtocol } from "../hooks/use-protocols";
 import { instrumentFileRefusal } from "../lib/instrument-labelling";
@@ -208,6 +210,14 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
   const notPlate = plateMap?.plates.some((p) => p.holder_kind !== "plate") ?? false;
   const instrumentRefusal = instrumentFileRefusal(run);
   const hasCurves = !!plateMap?.has_measured_curves;
+  const { data: formats } = useInstrumentFileFormats();
+  // A thermal shift run with nothing imported starts at its one next step: the instrument file.
+  const awaitingInstrumentFile =
+    !!protocol?.readout_definitions.some((d) => d.melt_config) &&
+    !plateMapLoading &&
+    !hasCurves &&
+    (plateMap?.plates.length ?? 0) === 0;
+  const instrumentHint = formats?.formats.find((f) => (f.signals ?? []).length > 0)?.hint;
   const hasDoseResponse =
     !!curves?.length ||
     !!protocol?.readout_definitions.some(
@@ -342,6 +352,20 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
         <DetailTabsContent value="results" activeValue={activeSection}>
           {resultsLoading ? (
             <p className="py-12 text-center text-sm text-muted-foreground">Loading results…</p>
+          ) : awaitingInstrumentFile ? (
+            <EmptyState
+              icon={Microscope}
+              title="Import your instrument file"
+              description={instrumentHint}
+              action={
+                canEdit && instrumentRefusal === null
+                  ? {
+                      label: "Import instrument file",
+                      onClick: () => setInstrumentWizardOpen(true),
+                    }
+                  : undefined
+              }
+            />
           ) : (
             <Tabs value={activeResult} onValueChange={openResultView} className="gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
