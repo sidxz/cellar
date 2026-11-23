@@ -11,12 +11,12 @@ import {
 import { showWarning } from "@/shared/lib/toast";
 import { Lightbulb } from "lucide-react";
 import { useId, useState } from "react";
-import { useAssignMeltingStep } from "../hooks/use-melting-analysis";
+import { useAssignMeltingStep, useReviewMeltingStep } from "../hooks/use-melting-analysis";
 import { useRelabelPositions } from "../hooks/use-relabel-positions";
 import type { DeltaTmNeed, PeakAnswer } from "../lib/delta-tm-needs";
 import { withReference } from "../lib/instrument-labelling";
 import { buildPositionEdits, rowsFromPositions } from "../lib/position-edits";
-import type { MeltingAnalysis, RunCurves } from "../types";
+import type { MeltingAnalysis, MeltingStep, RunCurves } from "../types";
 import { TransitionRangeConfirm, useTransitionRangeChange } from "./transition-range-confirm";
 
 type Position = RunCurves["positions"][number];
@@ -101,9 +101,9 @@ function NeedBody({
       );
     case "name-leftover":
       return (
-        <Line text={`${need.reference} also has a transition at ${fmt(need.value)} °C.`}>
-          {canEdit && <Answer onClick={onNamePeaks}>Name it</Answer>}
-        </Line>
+        <Leftover need={need} analysis={analysis} runId={run.id} canEdit={canEdit}>
+          <Answer onClick={onNamePeaks}>Name it</Answer>
+        </Leftover>
       );
     case "no-reference-transition": {
       const ref = positions.find((p) => p.well_type === "reference");
@@ -138,7 +138,7 @@ function Answer({
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
-  variant?: "outline" | "link";
+  variant?: "outline" | "link" | "ghost";
 }) {
   return (
     <Button
@@ -169,6 +169,7 @@ function PickPeak({
 }) {
   const change = useTransitionRangeChange(run.protocol_id, run.id);
   const assign = useAssignMeltingStep(run.id);
+  const check = useCheckPeak(run.id);
   const [protocolMode, setProtocolMode] = useState(need.scope === "protocol");
   const span = `${fmt(need.low)}–${fmt(need.high)} °C`;
   const n = need.peaks.length;
@@ -176,14 +177,24 @@ function PickPeak({
   // This run's own answer changes its peaks, which an approved or locked run refuses.
   const runRefusal = need.scope === "run" ? analysis.edit_refusal : null;
 
-  const setRange = (p: PeakAnswer) =>
-    change.propose({ window: need.window, low: p.range.low, high: p.range.high });
+  // Picking the peak is the scientist's review of it: it is marked checked too.
+  const setRange = (p: PeakAnswer) => {
+    const step = analysis.steps.find((s) => s.id === p.stepId);
+    change.propose({ window: need.window, low: p.range.low, high: p.range.high }, () => {
+      if (step) check(step);
+    });
+  };
   const useForRun = (p: PeakAnswer) => {
     const step = analysis.steps.find((s) => s.id === p.stepId);
     if (!step) return;
     assign.mutate(
       { stepId: p.stepId, body: { expected_version: step.version, window: need.window } },
-      { onSuccess: (r) => r.compute_warning && showWarning(r.compute_warning) },
+      {
+        onSuccess: (r) => {
+          if (r.compute_warning) showWarning(r.compute_warning);
+          check(r.step);
+        },
+      },
     );
   };
 
@@ -290,5 +301,46 @@ function MarkReference({
         </>
       )}
     </div>
+  );
+}
+
+/** Marks a peak checked: a person looked at it and it stands as it is. Recorded, changes no
+ *  number; a peak already checked or excluded is left alone. */
+function useCheckPeak(runId: string) {
+  const review = useReviewMeltingStep(runId);
+  return (step: Pick<MeltingStep, "id" | "version" | "value"> & { status?: string }) => {
+    if (step.status && step.status !== "unreviewed") return;
+    review.mutate({
+      stepId: step.id,
+      body: { expected_version: step.version, status: "accepted", value: step.value, reason: null },
+    });
+  };
+}
+
+/** A reference transition no range reads: name it, or ignore it (checked, left out). */
+function Leftover({
+  need,
+  analysis,
+  runId,
+  canEdit,
+  children,
+}: {
+  need: Extract<DeltaTmNeed, { kind: "name-leftover" }>;
+  analysis: MeltingAnalysis;
+  runId: string;
+  canEdit: boolean;
+  children: React.ReactNode;
+}) {
+  const check = useCheckPeak(runId);
+  const step = analysis.steps.find((s) => s.id === need.stepId);
+  return (
+    <Line text={`${need.reference} also has a transition at ${fmt(need.value)} °C.`}>
+      {canEdit && children}
+      {canEdit && step && (
+        <Answer variant="ghost" onClick={() => check(step)}>
+          Ignore
+        </Answer>
+      )}
+    </Line>
   );
 }

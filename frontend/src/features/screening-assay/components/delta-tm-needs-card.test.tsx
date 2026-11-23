@@ -7,6 +7,7 @@ const calls = vi.hoisted(() => ({
   preview: vi.fn(),
   change: vi.fn(),
   assign: vi.fn(),
+  review: vi.fn(),
   relabel: vi.fn(),
 }));
 vi.mock("../hooks/use-protocols", () => ({
@@ -15,6 +16,7 @@ vi.mock("../hooks/use-protocols", () => ({
 }));
 vi.mock("../hooks/use-melting-analysis", () => ({
   useAssignMeltingStep: () => ({ mutate: calls.assign, isPending: false }),
+  useReviewMeltingStep: () => ({ mutate: calls.review, isPending: false }),
 }));
 vi.mock("../hooks/use-relabel-positions", () => ({
   useRelabelPositions: () => ({ mutate: calls.relabel, isPending: false }),
@@ -229,7 +231,12 @@ describe("DeltaTmNeedsCard", () => {
   });
 
   it("opens the naming dialog for a transition to name", () => {
-    const props = renderCard({ kind: "name-leftover", reference: "MadR", value: 36.6 });
+    const props = renderCard({
+      kind: "name-leftover",
+      reference: "MadR",
+      stepId: "s1",
+      value: 36.6,
+    });
     expect(screen.getByText("MadR also has a transition at 36.6 °C.")).toBeInTheDocument();
     // ΔTm is there already: this row is an offer, not something missing.
     expect(screen.queryByText("ΔTm needs one more answer")).not.toBeInTheDocument();
@@ -253,5 +260,41 @@ describe("DeltaTmNeedsCard", () => {
     renderCard(pick("protocol"), { canEdit: false });
     expect(screen.getByText(/Which one is ΔTm about\?/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "71.3 °C" })).not.toBeInTheDocument();
+  });
+
+  describe("the pick is the review", () => {
+    const checked = (stepId: string, version: number, value: number) => ({
+      stepId,
+      body: { expected_version: version, status: "accepted", value, reason: null },
+    });
+
+    it("marks the picked reference peak checked once the protocol's range is set", async () => {
+      calls.preview.mockResolvedValue({
+        allowed: true,
+        refusal: null,
+        runs_recalculated: 0,
+        runs_losing_delta_tm: 0,
+      });
+      calls.change.mockImplementation((_range, opts) => opts?.onSuccess?.());
+      renderCard(pick("protocol"));
+      fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+      await waitFor(() => expect(calls.review).toHaveBeenCalledTimes(1));
+      expect(calls.review.mock.calls[0][0]).toEqual(checked("s2", 5, 71.3));
+    });
+
+    it("marks this run's answer checked after it is assigned", () => {
+      calls.assign.mockImplementation((_vars, opts) =>
+        opts?.onSuccess?.({ step: { id: "s2", version: 6, value: 71.3 }, compute_warning: null }),
+      );
+      renderCard(pick("run"));
+      fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
+      expect(calls.review.mock.calls[0][0]).toEqual(checked("s2", 6, 71.3));
+    });
+
+    it("Ignore marks a leftover transition checked, leaving it out of every range", () => {
+      renderCard({ kind: "name-leftover", reference: "MadR", stepId: "s1", value: 36.6 });
+      fireEvent.click(screen.getByRole("button", { name: "Ignore" }));
+      expect(calls.review.mock.calls[0][0]).toEqual(checked("s1", 3, 36.6));
+    });
   });
 });

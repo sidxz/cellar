@@ -209,11 +209,25 @@ describe("deltaTmNeed", () => {
     expect(deltaTmNeed(input({ analysis: leftover }))).toEqual({
       kind: "name-leftover",
       reference: "MadR",
+      stepId: "s1",
       value: 36.6,
     });
     expect(
       deltaTmNeed(input({ analysis: { ...leftover, other_runs_with_delta_tm: 1 } })),
     ).toBeNull();
+  });
+
+  it("does not offer a leftover transition someone has already checked", () => {
+    const checked = analysis({
+      steps: [
+        step("s1", REF, 36.6, { status: "accepted" }),
+        step("s2", REF, 71.3),
+        step("s3", SAMPLE, 64),
+      ],
+      windows: [window({ low: 54 })],
+      outside_every_window: ["s1"],
+    });
+    expect(deltaTmNeed(input({ analysis: checked }))).toBeNull();
   });
 
   it("uses the first reference position when there are several", () => {

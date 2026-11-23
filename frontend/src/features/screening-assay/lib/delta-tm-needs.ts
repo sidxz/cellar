@@ -51,7 +51,7 @@ export type DeltaTmNeed =
       /** The answers: empty when another range already reads every transition there is. */
       peaks: PeakAnswer[];
     }
-  | { kind: "name-leftover"; reference: string; value: number }
+  | { kind: "name-leftover"; reference: string; stepId: string; value: number }
   | { kind: "no-reference-transition"; reference: string };
 
 const SEVERAL = "several_steps_in_window";
@@ -115,11 +115,12 @@ export function deltaTmNeed(input: DeltaTmNeedInput): DeltaTmNeed | null {
     };
   }
 
-  // A transition of the protein no range reads: worth naming once, on the first run.
+  // A transition of the protein no range reads: worth naming once, on the first run, until
+  // someone has checked it (named or ignored).
   if (firstRun) {
     const outside = new Set(analysis.outside_every_window);
-    const left = steps.find((s) => outside.has(s.id));
-    if (left) return { kind: "name-leftover", reference, value: left.value };
+    const left = steps.find((s) => outside.has(s.id) && s.status === "unreviewed");
+    if (left) return { kind: "name-leftover", reference, stepId: left.id, value: left.value };
   }
   return null;
 }

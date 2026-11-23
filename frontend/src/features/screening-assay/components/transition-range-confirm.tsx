@@ -24,14 +24,17 @@ export function useTransitionRangeChange(protocolId: string, runId?: string) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
-  const propose = async (range: TransitionRange) => {
+  /** ``onApplied`` runs once the range has changed (at once, or after Change range). */
+  const [after, setAfter] = useState<(() => void) | undefined>(undefined);
+  const propose = async (range: TransitionRange, onApplied?: () => void) => {
+    setAfter(() => onApplied);
     setAsking(null);
     setRefusal(null);
     setChecking(true);
     try {
       const preview = await fetchTransitionRangePreview(protocolId, range, runId);
       if (!preview.allowed) setRefusal(preview.refusal ?? "This range cannot change.");
-      else if (preview.runs_recalculated === 0) change.mutate(range);
+      else if (preview.runs_recalculated === 0) change.mutate(range, { onSuccess: onApplied });
       else setAsking({ range, preview });
     } catch (e) {
       setRefusal(errorText(e));
@@ -47,7 +50,14 @@ export function useTransitionRangeChange(protocolId: string, runId?: string) {
     refusal,
     working: checking || change.isPending,
     confirm: () => {
-      if (asking) change.mutate(asking.range, { onSuccess: () => setAsking(null) });
+      if (asking) {
+        change.mutate(asking.range, {
+          onSuccess: () => {
+            setAsking(null);
+            after?.();
+          },
+        });
+      }
     },
     cancel: () => {
       setAsking(null);
