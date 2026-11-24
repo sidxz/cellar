@@ -1226,7 +1226,7 @@ describe("CreateProtocolDialog opened from a link", () => {
       expect(screen.getByRole("spinbutton", { name: "Maximum temperature (°C)" })).toHaveValue(95);
       expect(screen.getByRole("checkbox", { name: "Tm" })).toBeChecked();
       expect(screen.getByRole("checkbox", { name: "ΔTm" })).toBeChecked();
-      expect(screen.getByText(/keep the full ramp/)).toBeInTheDocument();
+      expect(screen.getByText(/keep the full ramp/)).toHaveTextContent(/where your target melts/);
       expect(screen.queryByPlaceholderText("e.g., % Inhibition")).not.toBeInTheDocument();
     });
 

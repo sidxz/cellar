@@ -213,7 +213,7 @@ describe("DeltaTmNeedsCard", () => {
     renderCard({ kind: "mark-reference", canRelabel: true });
     expect(
       screen.getByText(
-        "Which position contains protein without compound (for example, with DMSO or vehicle only)?",
+        "Which position is the target with no compound (for example, DMSO or vehicle only)?",
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));

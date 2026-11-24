@@ -412,7 +412,9 @@ describe("InstrumentImportWizard", () => {
       const replacePositions = vi.fn();
       hookState.value = withPreview(2, { replacePositions });
       renderWizard();
-      expect(screen.getByText(/protein without compound/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/the target with no compound \(for example, DMSO or vehicle only\)/),
+      ).toBeInTheDocument();
       fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
       fireEvent.click(await screen.findByRole("option", { name: /Position 2/ }));
       const rows = replacePositions.mock.calls[0][0] as { key: string; wellType: string }[];

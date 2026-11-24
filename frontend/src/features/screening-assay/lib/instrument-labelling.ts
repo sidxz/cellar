@@ -162,7 +162,8 @@ export function unlabelledUsed(rows: readonly LabellingRow[]): string[] {
 }
 
 // Words labs use for the protein with no compound. Whole words only ("apo", not "Apomorphine").
-const REFERENCE_WORDS = /\b(dmso|vehicle|apo|protein (alone|only)|no (compound|ligand))\b/i;
+const REFERENCE_WORDS =
+  /\b(dmso|vehicle|apo|(protein|target|dna|rna) (alone|only)|no (compound|ligand))\b/i;
 
 /** The first position whose label reads like a reference: a suggestion to show, never applied
  *  on its own. */

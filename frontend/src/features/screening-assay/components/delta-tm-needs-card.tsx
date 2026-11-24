@@ -284,7 +284,7 @@ function MarkReference({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor={id}>
-        Which position contains protein without compound (for example, with DMSO or vehicle only)?
+        Which position is the target with no compound (for example, DMSO or vehicle only)?
       </label>
       {canEdit && (
         <>

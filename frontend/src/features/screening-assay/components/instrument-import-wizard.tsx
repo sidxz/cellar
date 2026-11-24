@@ -516,7 +516,7 @@ function ReferencePicker({
   return (
     <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
       <label htmlFor={id}>
-        <b>Reference:</b> protein without compound (for example, with DMSO or vehicle only). ΔTm is
+        <b>Reference:</b> the target with no compound (for example, DMSO or vehicle only). ΔTm is
         calculated against its Tm.
       </label>
       <Select value={current ?? ""} onValueChange={onPick}>

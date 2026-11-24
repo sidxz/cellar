@@ -263,6 +263,8 @@ describe("suggestReference", () => {
     expect(suggestReference(rows("Vehicle only", "ABC-1"))).toBe("k0");
     expect(suggestReference(rows("ABC-1", "MadR apo"))).toBe("k1");
     expect(suggestReference(rows("protein alone"))).toBe("k0");
+    expect(suggestReference(rows("ABC-1", "DNA only"))).toBe("k1");
+    expect(suggestReference(rows("Target alone"))).toBe("k0");
   });
 
   it("suggests nothing when no label reads like one", () => {

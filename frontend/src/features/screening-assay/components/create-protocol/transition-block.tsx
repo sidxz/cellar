@@ -137,8 +137,8 @@ export function TransitionBlock({
           <p className="text-xs text-destructive">Enter a minimum temperature below the maximum.</p>
         ) : (
           <p className="text-xs text-muted-foreground">
-            If you're unsure of the range, keep the full ramp. The first run shows where your
-            protein unfolds so you can narrow the range.
+            If you're unsure of the range, keep the full ramp. The first run shows where your target
+            melts, so you can narrow the range.
           </p>
         )}
       </CardContent>
