@@ -222,6 +222,13 @@ def test_censored_values_stay_out_of_the_mean_and_are_counted():
     assert _col(ds, SIG).provenance.aggregation == "mean"
 
 
+def test_a_readout_chosen_to_read_by_the_size_of_its_change_keeps_the_larger_shift():
+    mol = uuid.uuid4()
+    shift = replace(DEFS[0], best_direction="magnitude")
+    ds = _build("compounds", numeric=[_num(mol, low=-8.5, best=1.4)], defs=[shift, *DEFS[1:]])
+    assert ds.values[f"{SIG}:best"] == [-8.5]
+
+
 def test_all_censored_reports_the_bound_and_flips_the_p_qualifier():
     mol = uuid.uuid4()
     row = _num(

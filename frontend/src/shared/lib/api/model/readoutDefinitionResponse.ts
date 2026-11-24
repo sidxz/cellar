@@ -20,6 +20,7 @@ export interface ReadoutDefinitionResponse {
   is_calculated: boolean;
   calculation_formula?: string | null;
   calculation_scope?: string;
+  best_direction?: string | null;
   display_order: number;
   pick_list_values?: ReadoutDefinitionResponsePickListValues;
   dose_response_config?: ReadoutDefinitionResponseDoseResponseConfig;

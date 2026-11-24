@@ -48,6 +48,7 @@ import {
   READOUT_NORMALIZATION_LABELS,
   type ReadoutDataType,
 } from "../../types";
+import { BestValueSelect } from "../best-value-select";
 import { FormulaInput } from "../formula-input";
 import { FormulaScopePresets } from "../formula-scope-presets";
 import { InterceptsEditor } from "../intercepts-editor";
@@ -263,6 +264,19 @@ export function ReadoutRow({
               </div>
             )}
 
+            {rd?.data_type === "numeric" && (
+              <div className="grid gap-1">
+                <Label className="text-xs">Best value</Label>
+                <Controller
+                  control={form.control}
+                  name={`readouts.${index}.best_direction`}
+                  render={({ field: f }) => (
+                    <BestValueSelect value={f.value} onChange={f.onChange} />
+                  )}
+                />
+              </div>
+            )}
+
             {/* Calculated readout toggle */}
             <div className="flex items-center gap-3">
               <Controller
@@ -299,6 +313,11 @@ export function ReadoutRow({
                         if (!now.name.trim()) rename(choice.name);
                         if (!now.unit.trim() && choice.unit) {
                           form.setValue(`readouts.${index}.unit`, choice.unit, {
+                            shouldDirty: true,
+                          });
+                        }
+                        if (!now.best_direction && choice.best) {
+                          form.setValue(`readouts.${index}.best_direction`, choice.best, {
                             shouldDirty: true,
                           });
                         }

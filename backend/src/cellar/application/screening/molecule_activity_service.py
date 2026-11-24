@@ -150,7 +150,9 @@ def _plain_readouts(
         if not mine:
             continue
         mc = rd.melt_config
-        direction = best_direction(rd.data_type.value, mc.measure.value if mc else None)
+        direction = best_direction(
+            rd.data_type.value, mc.measure.value if mc else None, rd.best_direction
+        )
         best = pick_best([(r.value.value, r.value.qualifier) for r in mine], direction)
         run_ids = {r.run_id for r in mine}
         out.append(

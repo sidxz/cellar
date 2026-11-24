@@ -214,7 +214,10 @@ class GetProtocolActivitySummary:
 
             melt = getattr(rd, "melt_config", None)
             direction = best_direction(
-                rd.data_type, melt.get("measure") if isinstance(melt, dict) else None
+                rd.data_type,
+                melt.get("measure") if isinstance(melt, dict) else None,
+                # Unit-test fakes of the read model may carry no chosen direction.
+                getattr(rd, "best_direction", None),
             )
             intercept_specs: list[InterceptSpecPayload] = []
             fitted: str | None = None

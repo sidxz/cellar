@@ -136,11 +136,13 @@ describe("prefillFromProtocol, a per-well formula", () => {
           is_calculated: true,
           calculation_formula: "[Tm] - neg_mean([Tm])",
           calculation_scope: "well",
+          best_direction: "magnitude",
           display_order: 2,
         },
       ],
     } as unknown as Protocol;
     const readouts = prefillFromProtocol(perWell).values.readouts;
     expect(readouts.map((r) => r.calculation_scope)).toEqual(["compound", "well"]);
+    expect(readouts.map((r) => r.best_direction)).toEqual(["", "magnitude"]);
   });
 });

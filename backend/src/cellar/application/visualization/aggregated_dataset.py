@@ -414,7 +414,7 @@ def build_aggregated_dataset(
             else:  # an arithmetic SD (≤ 0 values included) says nothing about a geomean
                 cells[f"{vk}:sd"][i] = finite(r.sd)
             cells[f"{vk}:n"][i] = r.n
-            direction = best_direction(rd.data_type, rd.melt_measure)
+            direction = best_direction(rd.data_type, rd.melt_measure, rd.best_direction)
             cells[f"{vk}:best"][i] = finite(best_of_range(r.low, r.best, direction))
             cells[f"{vk}:n_censored"][i] = r.gt_count + r.lt_count
             continue

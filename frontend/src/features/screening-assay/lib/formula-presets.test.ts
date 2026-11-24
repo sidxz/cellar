@@ -21,6 +21,16 @@ describe("FORMULA_PRESETS", () => {
       ["Tm, blank-subtracted", "°C"],
     ]);
   });
+
+  it("reads a difference from a control by the size of the change either way", () => {
+    expect(FORMULA_PRESETS.map((p) => p.best ?? null)).toEqual([
+      "magnitude",
+      "magnitude",
+      null,
+      null,
+      null,
+    ]);
+  });
 });
 
 describe("perWellSources", () => {

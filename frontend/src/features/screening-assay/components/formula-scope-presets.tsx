@@ -11,15 +11,16 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { useId, useState } from "react";
-import { FORMULA_PRESETS, type PresetSource } from "../lib/formula-presets";
+import { type BestDirection, FORMULA_PRESETS, type PresetSource } from "../lib/formula-presets";
 
 export type CalculationScope = "compound" | "well";
 
-/** What a common formula fills in: the formula, and the name and unit it suggests. */
+/** What a common formula fills in: the formula, and the name, unit and best value it suggests. */
 export interface PresetChoice {
   formula: string;
   name: string;
   unit: string | null;
+  best: BestDirection | null;
 }
 
 export interface FormulaScopePresetsProps {
@@ -111,6 +112,7 @@ export function FormulaScopePresets({
                     formula: chosen.formula(readout),
                     name: chosen.name(readout),
                     unit: chosen.unit(source?.unit ?? null),
+                    best: chosen.best ?? null,
                   });
                   onScope("well");
                 }}

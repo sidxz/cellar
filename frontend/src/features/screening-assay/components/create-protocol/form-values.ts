@@ -18,6 +18,8 @@ export const readoutSchema = z.object({
   calculation_formula: z.string(),
   /** What the formula is worked out for: each compound, or each well with its plate's controls. */
   calculation_scope: z.enum(["compound", "well"]),
+  /** Which of a compound's values stands for it; "" reads a number highest. */
+  best_direction: z.enum(["", "high", "low", "magnitude"]),
   display_order: z.number(),
   pick_list_values: z.array(
     z.object({ label: z.string(), color: z.string().nullable().optional() }),
@@ -91,6 +93,7 @@ export function defaultReadout(order: number): ProtocolFormValues["readouts"][nu
     is_calculated: false,
     calculation_formula: "",
     calculation_scope: "compound",
+    best_direction: "",
     display_order: order,
     pick_list_values: [],
     dr_curve_type: "ic50",

@@ -37,6 +37,7 @@ from cellar.domain.screening_assay.enums import (
 from cellar.domain.screening_assay.formula_evaluator import FormulaEvaluator
 from cellar.domain.screening_assay.melt_window import MeltMeasure, MeltReadoutConfig
 from cellar.domain.screening_assay.protocol import Protocol, ReadoutDefinition, ReadoutUsage
+from cellar.domain.screening_assay.readout_best import BestDirection
 from cellar.domain.screening_assay.repository import ProtocolRepository
 from cellar.domain.shared.errors import (
     ConflictError,
@@ -66,6 +67,8 @@ class AddReadoutDefinitionCommand(Command):
     calculation_formula: str | None = None
     # "compound" or "well": what the formula is worked out for.
     calculation_scope: str = "compound"
+    # "high", "low" or "magnitude"; None reads the readout as its kind implies.
+    best_direction: str | None = None
     display_order: int = 0
     # Each item is `{label, color?}` dict or a bare string (legacy);
     # the entity's _normalize_pick_list_values lifts strings to dicts.
@@ -108,6 +111,7 @@ class UpdateReadoutDefinitionCommand(Command):
     is_calculated: bool | None = None
     calculation_formula: str | object | None = _UNSET
     calculation_scope: str | None = None
+    best_direction: str | None = None
     display_order: int | None = None
     pick_list_values: list[dict | str] | object | None = _UNSET
     dose_response_config: dict | object | None = _UNSET
@@ -200,6 +204,7 @@ class AddReadoutDefinition:
                 is_calculated=input.is_calculated,
                 calculation_formula=input.calculation_formula,
                 calculation_scope=CalculationScope(input.calculation_scope),
+                best_direction=input.best_direction,
                 display_order=input.display_order,
                 pick_list_values=input.pick_list_values,
                 dose_response_config=dr_config,
@@ -343,6 +348,8 @@ class UpdateReadoutDefinition:
                 kwargs["calculation_formula"] = input.calculation_formula
             if input.calculation_scope is not None:
                 kwargs["calculation_scope"] = CalculationScope(input.calculation_scope)
+            if input.best_direction is not None:
+                kwargs["best_direction"] = BestDirection(input.best_direction)
             if input.display_order is not None:
                 kwargs["display_order"] = input.display_order
             if input.pick_list_values is not _UNSET:

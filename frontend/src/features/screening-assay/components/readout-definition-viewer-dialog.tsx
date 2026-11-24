@@ -13,6 +13,7 @@ import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
 import { resolveCategoryColor } from "@/shared/lib/category-colors";
 import { cn } from "@/shared/lib/utils";
+import { selectionLabels } from "../lib/activity-columns";
 import { CLASSIFICATION_THRESHOLD_DEFAULTS } from "../lib/readout-constants";
 import {
   CURVE_TYPE_LABELS,
@@ -92,6 +93,11 @@ export function ReadoutDefinitionViewerDialog({
                 <NormalizationCheckboxGroup value={readoutDef.normalizations ?? []} disabled />
               </div>
             </div>
+            {readoutDef.best_direction && (
+              <div className="mt-3">
+                <Field label="Best value" value={selectionLabels[readoutDef.best_direction]} />
+              </div>
+            )}
             {readoutDef.is_calculated && readoutDef.calculation_formula && (
               <div className="mt-3">
                 <Field

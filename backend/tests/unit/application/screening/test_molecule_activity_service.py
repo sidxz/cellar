@@ -1310,7 +1310,7 @@ class TestGetActivitySummaryPlainReadouts:
     DONE_RUN = uuid.uuid4()
 
     @staticmethod
-    def _rd(name: str, measure: str | None, unit: str = "°C"):
+    def _rd(name: str, measure: str | None, unit: str = "°C", best=None):
         from cellar.domain.screening_assay.enums import ReadoutAggregation, ReadoutDataType
         from cellar.domain.screening_assay.melt_window import MeltMeasure, MeltReadoutConfig
         from cellar.domain.screening_assay.protocol import ReadoutDefinition
@@ -1337,14 +1337,15 @@ class TestGetActivitySummaryPlainReadouts:
             unit=unit,
             aggregation=ReadoutAggregation.MEAN,
             melt_config=cfg,
+            best_direction=best,
         )
 
-    def _setup(self, criteria=None):
+    def _setup(self, criteria=None, dtm_best=None):
         from cellar.domain.screening_assay.enums import ReadoutNormalization
         from cellar.domain.shared.enums import Qualifier
         from cellar.domain.shared.value_objects import QualifiedValue
 
-        dtm = self._rd("ΔTm (Main)", "delta_tm")
+        dtm = self._rd("ΔTm (Main)", "delta_tm", best=dtm_best)
         mx = self._rd("Max ΔTm (Main)", "max_delta_tm")
         low = self._rd("Lowest shifting conc. (Main, ±2 °C)", "lowest_shift_concentration", "uM")
 
@@ -1417,6 +1418,15 @@ class TestGetActivitySummaryPlainReadouts:
         low = got["Lowest shifting conc. (Main, ±2 °C)"]
         assert (low.value, low.qualifier, low.run_count, low.draft_run_count) == (6.25, "=", 2, 1)
         assert card.hit is None and card.hit_criteria == []
+
+    @pytest.mark.asyncio
+    async def test_the_best_value_chosen_for_a_readout_decides_its_card_value(self) -> None:
+        from cellar.domain.screening_assay.readout_best import BestDirection
+
+        summary = await self._setup(dtm_best=BestDirection.HIGH).get_activity_summary(WS, MOL_ID)
+        [card] = summary.protocols
+        dtm = next(r for r in card.plain_readouts if r.readout_name == "ΔTm (Main)")
+        assert (dtm.value, dtm.best_direction) == (1.4, "high")
 
     @pytest.mark.asyncio
     async def test_hit_marker_follows_the_protocol_recommendation(self) -> None:

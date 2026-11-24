@@ -611,6 +611,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             setRdIsCalculated,
             setRdCalculationFormula,
             setRdCalculationScope,
+            rdBestDirection,
           } = rdForm;
           const cleanedPickList = rdPickListValues
             .filter((v: PickListValue) => v.label.trim())
@@ -635,6 +636,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               is_calculated: isCalc,
               calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
               calculation_scope: perWell ? "well" : "compound",
+              best_direction: rdDataType === "numeric" && rdBestDirection ? rdBestDirection : null,
               pick_list_values: rdDataType === "pick_list" ? cleanedPickList : undefined,
               dose_response_config: buildDoseResponseConfig(),
             },
@@ -687,6 +689,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             rdIsCalculated,
             rdCalculationFormula,
             rdCalculationScope,
+            rdBestDirection,
             buildDoseResponseConfig,
           } = rdForm;
           const cleanedPickList = rdPickListValues
@@ -710,6 +713,8 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                 is_calculated: isCalc,
                 calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
                 calculation_scope: perWell ? "well" : "compound",
+                best_direction:
+                  rdDataType === "numeric" && rdBestDirection ? rdBestDirection : null,
                 pick_list_values: rdDataType === "pick_list" ? cleanedPickList : null,
                 dose_response_config: buildDoseResponseConfig(),
               },

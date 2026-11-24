@@ -29,6 +29,17 @@ describe("ReadoutDefinitionViewerDialog", () => {
     ).toBeInTheDocument();
   });
 
+  it("names the best value chosen for the readout", () => {
+    render(
+      <ReadoutDefinitionViewerDialog
+        readoutDef={{ ...dtm, best_direction: "magnitude" }}
+        open
+        onOpenChange={() => {}}
+      />,
+    );
+    expect(screen.getByDisplayValue("Largest absolute value")).toBeInTheDocument();
+  });
+
   it("says nothing of wells for a per-compound formula", () => {
     render(
       <ReadoutDefinitionViewerDialog

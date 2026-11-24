@@ -85,13 +85,30 @@ describe("ReadoutRow, a common formula", () => {
       name: "ΔTm",
       unit: "°C",
       calculation_formula: "[Tm] - neg_mean([Tm])",
+      best_direction: "magnitude",
     });
   });
 
   it("keeps a name and unit already typed", async () => {
-    render(<Harness initial={[tm, calculated({ name: "Delta Tm", unit: "K" })]} />);
+    render(
+      <Harness
+        initial={[tm, calculated({ name: "Delta Tm", unit: "K", best_direction: "high" })]}
+      />,
+    );
     openSecondRow();
     await useDifferenceFromNegativeControlOnTm();
-    expect(values()[1]).toMatchObject({ name: "Delta Tm", unit: "K" });
+    expect(values()[1]).toMatchObject({ name: "Delta Tm", unit: "K", best_direction: "high" });
+  });
+});
+
+describe("ReadoutRow, the best value", () => {
+  it("reads a number highest until another way is chosen", async () => {
+    render(<Harness initial={[tm]} />);
+    fireEvent.click(screen.getByRole("button", { name: /More options/ }));
+    const best = screen.getByRole("combobox", { name: "Best value" });
+    expect(best).toHaveTextContent("Highest value");
+    fireEvent.click(best);
+    fireEvent.click(await screen.findByRole("option", { name: "Lowest value" }));
+    expect(values()[0].best_direction).toBe("low");
   });
 });

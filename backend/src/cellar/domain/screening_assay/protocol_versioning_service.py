@@ -60,6 +60,7 @@ class ProtocolVersioningService:
                 is_calculated=rd.is_calculated,
                 calculation_formula=rd.calculation_formula,
                 calculation_scope=rd.calculation_scope,
+                best_direction=rd.best_direction,
                 display_order=rd.display_order,
                 pick_list_values=list(rd.pick_list_values) if rd.pick_list_values else None,
                 dose_response_config=rd.dose_response_config,  # frozen dataclass — safe to share

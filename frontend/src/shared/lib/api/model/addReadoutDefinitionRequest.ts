@@ -4,6 +4,7 @@
  * Cellar
  * OpenAPI spec version: 1.8.0-62-g1686c9e5
  */
+import type { AddReadoutDefinitionRequestBestDirection } from './addReadoutDefinitionRequestBestDirection';
 import type { AddReadoutDefinitionRequestCalculationScope } from './addReadoutDefinitionRequestCalculationScope';
 import type { AddReadoutDefinitionRequestDoseResponseConfig } from './addReadoutDefinitionRequestDoseResponseConfig';
 import type { AddReadoutDefinitionRequestPickListValues } from './addReadoutDefinitionRequestPickListValues';
@@ -19,6 +20,7 @@ export interface AddReadoutDefinitionRequest {
   is_calculated?: boolean;
   calculation_formula?: string | null;
   calculation_scope?: AddReadoutDefinitionRequestCalculationScope;
+  best_direction?: AddReadoutDefinitionRequestBestDirection;
   display_order?: number;
   pick_list_values?: AddReadoutDefinitionRequestPickListValues;
   dose_response_config?: AddReadoutDefinitionRequestDoseResponseConfig;

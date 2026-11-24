@@ -157,3 +157,37 @@ async def test_creating_a_protocol_refuses_a_per_well_formula_naming_no_readout(
     resp = await client.post("/api/v1/protocols", json=body)
     assert resp.status_code == 422, resp.text
     assert "Tmm" in resp.text
+
+
+def _bests(protocol: dict[str, Any]) -> dict[str, str | None]:
+    return {rd["name"]: rd["best_direction"] for rd in protocol["readout_definitions"]}
+
+
+async def test_a_readout_is_created_and_added_with_its_best_value(client: AsyncClient) -> None:
+    protocol = await _draft(client, [TM, {**DELTA_TM, "best_direction": "magnitude"}])
+    assert _bests(protocol) == {"Tm": None, "ΔTm": "magnitude"}
+    resp = await client.post(
+        f"/api/v1/protocols/{protocol['id']}/readout-definitions",
+        json={"name": "Signal", "data_type": "numeric", "best_direction": "low"},
+    )
+    assert resp.status_code == 201, resp.text
+    assert _bests(resp.json())["Signal"] == "low"
+
+
+async def test_the_best_value_of_a_readout_in_use_changes_without_a_new_version(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    fake_auth: FakeAuth,
+) -> None:
+    ws = fake_auth.workspace_id
+    async with session_factory() as s, s.begin():
+        pid = await seed.protocol(s, ws)
+        signal = await seed.readout_def(s, pid, name="Signal")
+        run = await seed.run(s, ws, pid, date(2026, 11, 2))
+        await seed.readout(s, ws, run, signal, uuid.uuid4(), 1.0)
+    resp = await client.put(
+        f"/api/v1/protocols/{pid}/readout-definitions/{signal}",
+        json={"best_direction": "magnitude"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert _bests(resp.json())["Signal"] == "magnitude"

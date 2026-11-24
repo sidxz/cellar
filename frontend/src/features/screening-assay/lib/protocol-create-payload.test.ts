@@ -18,6 +18,15 @@ describe("readoutDefinitionsPayload", () => {
     expect(dtm).toMatchObject({ calculation_scope: "well", aggregation: "median" });
   });
 
+  it("sends the best value chosen for a number, and none left to its kind", () => {
+    const [tm, dtm] = readoutDefinitionsPayload([
+      { ...defaultReadout(1), name: "Tm" },
+      { ...defaultReadout(2), name: "ΔTm", best_direction: "magnitude" },
+    ]);
+    expect(tm.best_direction).toBeNull();
+    expect(dtm.best_direction).toBe("magnitude");
+  });
+
   it("sends the layer a curve fits", () => {
     const [, ic50] = readoutDefinitionsPayload([
       { ...defaultReadout(1), name: "Signal", normalizations: ["percent_inhibition", "z_score"] },

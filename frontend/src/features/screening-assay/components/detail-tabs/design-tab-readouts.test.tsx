@@ -6,6 +6,7 @@ import { DesignTab } from "./design-tab";
 
 const remove = vi.hoisted(() => ({ mutate: vi.fn() }));
 const update = vi.hoisted(() => ({ mutate: vi.fn() }));
+const add = vi.hoisted(() => ({ mutate: vi.fn() }));
 const usage = vi.hoisted(() => ({
   hook: vi.fn<(protocolId: string, enabled: boolean) => { data?: ReadoutUsageResponse[] }>(),
 }));
@@ -19,7 +20,7 @@ vi.mock("../../hooks/use-protocols", () => {
   return {
     fetchTransitionRangePreview: range.preview,
     useChangeTransitionRange: () => ({ mutate: range.change, isPending: false }),
-    useAddReadoutDefinition: idle,
+    useAddReadoutDefinition: () => ({ mutate: add.mutate, isPending: false }),
     useRemoveReadoutDefinition: () => ({ mutate: remove.mutate, isPending: false }),
     useUpdateReadoutDefinition: () => ({ mutate: update.mutate, isPending: false }),
     useReadoutUsage: usage.hook,
@@ -175,6 +176,22 @@ describe("DesignTab, a common formula in the readout dialog", () => {
     expect(within(dialog).getByDisplayValue("ΔSignal")).toBeInTheDocument();
     expect(within(dialog).getByDisplayValue("AU")).toBeInTheDocument();
     expect(within(dialog).getByDisplayValue("[Signal] - neg_mean([Signal])")).toBeInTheDocument();
+    add.mutate.mockClear();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^(Add|Save)/ }));
+    expect(add.mutate.mock.calls[0][0]).toMatchObject({ best_direction: "magnitude" });
+  });
+
+  it("keeps the best value chosen for a readout on save", () => {
+    update.mutate.mockClear();
+    const low = { ...readout("unused", "Signal"), best_direction: "low" };
+    render(<DesignTab protocol={protocol({ readout_definitions: [low] })} protocolId="p1" />);
+    fireEvent.click(editButton("Signal"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: "Best value" })).toHaveTextContent(
+      "Lowest value",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Save/ }));
+    expect(update.mutate.mock.calls[0][0].data).toMatchObject({ best_direction: "low" });
   });
 });
 

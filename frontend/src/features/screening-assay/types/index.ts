@@ -357,6 +357,8 @@ export interface ReadoutDefinition {
   /** "well": worked out for each well with its plate's control averages. Optional for
    *  hand-built fixtures (absent reads as "compound"). */
   calculation_scope?: ReadoutDefinitionResponse["calculation_scope"];
+  /** "high", "low" or "magnitude"; null or absent reads the readout as its kind implies. */
+  best_direction?: "high" | "low" | "magnitude" | null;
   display_order: number;
   /** Pick-list values for PICK_LIST data_type. Each item is
    *  `{label, color?}` where color is a 7-char hex (#rrggbb) or null
@@ -622,6 +624,7 @@ export interface CreateReadoutDefinitionInput {
   is_calculated?: boolean;
   calculation_formula?: string | null;
   calculation_scope?: AddReadoutDefinitionRequest["calculation_scope"];
+  best_direction?: AddReadoutDefinitionRequest["best_direction"];
   display_order?: number;
   /** Pick-list values: each item is `{label, color?}` or a bare string
    *  (legacy). The backend's _normalize_pick_list_values lifts strings

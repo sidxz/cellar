@@ -2,6 +2,7 @@
 
 A potency is better low, a plain signal is read high, and a thermal shift is
 read by its size in either direction: a -8.5 °C shift must not lose to +1.4.
+A readout can be given its direction instead (a ΔTm worked out from a plate file).
 """
 
 from __future__ import annotations
@@ -19,8 +20,14 @@ class BestDirection(StrEnum):
     MAGNITUDE = "magnitude"
 
 
-def best_direction(data_type: str, melt_measure: str | None) -> BestDirection:
-    """``data_type`` and the melt measure as stored (strings), so read models can call it."""
+def best_direction(
+    data_type: str, melt_measure: str | None, chosen: str | None = None
+) -> BestDirection:
+    """The direction the scientist chose for the readout, else the one its kind implies.
+
+    ``data_type`` and the melt measure as stored (strings), so read models can call it."""
+    if chosen:
+        return BestDirection(chosen)
     if melt_measure == MeltMeasure.LOWEST_SHIFT_CONCENTRATION:
         return BestDirection.LOW
     if melt_measure is not None:

@@ -936,6 +936,7 @@ class SQLAlchemyProtocolRepository(SQLAlchemyRepository[Protocol, ProtocolModel]
                 is_calculated=rd.is_calculated,
                 calculation_formula=rd.calculation_formula,
                 calculation_scope=CalculationScope(rd.calculation_scope),
+                best_direction=rd.best_direction,
                 display_order=rd.display_order,
                 pick_list_values=rd.pick_list_values,
                 dose_response_config=self._reconstruct_dose_response_config(
@@ -1172,6 +1173,7 @@ class SQLAlchemyProtocolRepository(SQLAlchemyRepository[Protocol, ProtocolModel]
             is_calculated=rd.is_calculated,
             calculation_formula=rd.calculation_formula,
             calculation_scope=rd.calculation_scope.value,
+            best_direction=rd.best_direction.value if rd.best_direction else None,
             display_order=rd.display_order,
             pick_list_values=(
                 [v.to_dict() for v in rd.pick_list_values] if rd.pick_list_values else None

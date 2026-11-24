@@ -4,6 +4,9 @@
 const ref = (x: string) => `[${x}]`;
 const same = (unit: string | null) => unit;
 
+/** Which of a compound's values stands for it: highest, lowest, or largest change either way. */
+export type BestDirection = "high" | "low" | "magnitude";
+
 export interface FormulaPreset {
   id: string;
   label: string;
@@ -12,6 +15,8 @@ export interface FormulaPreset {
   name: (readout: string) => string;
   /** The result's unit, from the source readout's. */
   unit: (sourceUnit: string | null) => string | null;
+  /** How a compound's values are read when it differs from highest. */
+  best?: BestDirection;
 }
 
 /** A readout a common formula can be worked out on. */
@@ -27,6 +32,7 @@ export const FORMULA_PRESETS: readonly FormulaPreset[] = [
     formula: (x) => `${ref(x)} - neg_mean(${ref(x)})`,
     name: (x) => `Δ${x}`,
     unit: same,
+    best: "magnitude",
   },
   {
     id: "minus-ref",
@@ -34,6 +40,7 @@ export const FORMULA_PRESETS: readonly FormulaPreset[] = [
     formula: (x) => `${ref(x)} - ref_mean(${ref(x)})`,
     name: (x) => `Δ${x}`,
     unit: same,
+    best: "magnitude",
   },
   {
     id: "fold-neg",

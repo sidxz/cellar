@@ -46,6 +46,7 @@ describe("FormulaScopePresets", () => {
       formula: "[Tm] - neg_mean([Tm])",
       name: "ΔTm",
       unit: "°C",
+      best: "magnitude",
     });
     expect(props.onScope).toHaveBeenCalledWith("well");
   });

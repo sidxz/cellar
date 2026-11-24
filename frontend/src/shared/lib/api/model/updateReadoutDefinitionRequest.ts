@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.8.0-62-g1686c9e5
  */
 import type { MeltConfigModel } from './meltConfigModel';
+import type { UpdateReadoutDefinitionRequestBestDirection } from './updateReadoutDefinitionRequestBestDirection';
 import type { UpdateReadoutDefinitionRequestCalculationScope } from './updateReadoutDefinitionRequestCalculationScope';
 import type { UpdateReadoutDefinitionRequestDoseResponseConfig } from './updateReadoutDefinitionRequestDoseResponseConfig';
 import type { UpdateReadoutDefinitionRequestPickListValues } from './updateReadoutDefinitionRequestPickListValues';
@@ -23,6 +24,7 @@ export interface UpdateReadoutDefinitionRequest {
   is_calculated?: boolean | null;
   calculation_formula?: string | null;
   calculation_scope?: UpdateReadoutDefinitionRequestCalculationScope;
+  best_direction?: UpdateReadoutDefinitionRequestBestDirection;
   display_order?: number | null;
   pick_list_values?: UpdateReadoutDefinitionRequestPickListValues;
   dose_response_config?: UpdateReadoutDefinitionRequestDoseResponseConfig;

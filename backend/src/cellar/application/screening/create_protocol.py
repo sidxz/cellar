@@ -198,6 +198,7 @@ class CreateProtocol:
                     calculation_scope=CalculationScope(
                         rd.get("calculation_scope") or CalculationScope.COMPOUND
                     ),
+                    best_direction=rd.get("best_direction"),
                     display_order=rd.get("display_order", 0),
                     pick_list_values=rd.get("pick_list_values"),
                     dose_response_config=dr_config,

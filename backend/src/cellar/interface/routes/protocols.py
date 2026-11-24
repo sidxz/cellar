@@ -211,6 +211,10 @@ class ReadoutDefinitionResponse(BaseModel):
     # "compound" (each compound's averaged values) or "well" (each well, with its plate's
     # control averages).
     calculation_scope: str = "compound"
+    # Which of a compound's values stands for it: "high", "low" or "magnitude" (the largest
+    # change either way). Null reads it as its kind implies (a potency low, a plain number
+    # high, an instrument thermal shift by its size).
+    best_direction: str | None = None
     display_order: int
     # Pick-list values for PICK_LIST data_type. Each is `{label, color}`
     # where color is a 7-char hex (#rrggbb) or null for "auto". The shape
@@ -375,6 +379,7 @@ class ProtocolResponse(BaseModel):
                     is_calculated=rd.is_calculated,
                     calculation_formula=rd.calculation_formula,
                     calculation_scope=rd.calculation_scope.value,
+                    best_direction=rd.best_direction.value if rd.best_direction else None,
                     display_order=rd.display_order,
                     pick_list_values=(
                         [v.to_dict() for v in rd.pick_list_values] if rd.pick_list_values else None
@@ -564,6 +569,7 @@ class AddReadoutDefinitionRequest(BaseModel):
     is_calculated: bool = False
     calculation_formula: str | None = None
     calculation_scope: Literal["compound", "well"] = "compound"
+    best_direction: Literal["high", "low", "magnitude"] | None = None
     display_order: int = 0
     # Pick-list values: each item is either a `{label, color?}` dict
     # (preferred) or a bare string (legacy). The use case lifts strings
@@ -586,6 +592,7 @@ class UpdateReadoutDefinitionRequest(BaseModel):
     is_calculated: bool | None = None
     calculation_formula: str | None = None
     calculation_scope: Literal["compound", "well"] | None = None
+    best_direction: Literal["high", "low", "magnitude"] | None = None
     display_order: int | None = None
     pick_list_values: list[dict | str] | None = None
     dose_response_config: dict | None = None
@@ -1325,6 +1332,7 @@ async def add_readout_definition(
         is_calculated=body.is_calculated,
         calculation_formula=body.calculation_formula,
         calculation_scope=body.calculation_scope,
+        best_direction=body.best_direction,
         display_order=body.display_order,
         pick_list_values=body.pick_list_values,
         dose_response_config=body.dose_response_config,
@@ -1363,6 +1371,7 @@ async def update_readout_definition(
         "aggregation",
         "is_calculated",
         "calculation_scope",
+        "best_direction",
         "display_order",
     ):
         if key in sent:

@@ -49,6 +49,7 @@ import {
   type ReadoutDataType,
   type ReadoutNormalization,
 } from "../../types";
+import { BestValueSelect } from "../best-value-select";
 import { FormulaInput } from "../formula-input";
 import { FormulaScopePresets } from "../formula-scope-presets";
 import { InterceptsEditor } from "../intercepts-editor";
@@ -758,6 +759,8 @@ export function ReadoutDefinitionDialog({
     setRdCalculationFormula,
     rdCalculationScope,
     setRdCalculationScope,
+    rdBestDirection,
+    setRdBestDirection,
     rdDataType,
     setRdDataType,
     rdUnit,
@@ -920,6 +923,7 @@ export function ReadoutDefinitionDialog({
                       setRdCalculationFormula(choice.formula);
                       if (!rdName.trim()) setRdName(choice.name);
                       if (!rdUnit.trim() && choice.unit) setRdUnit(choice.unit);
+                      if (!rdBestDirection && choice.best) setRdBestDirection(choice.best);
                     }}
                     sources={perWellSources(
                       protocol.readout_definitions.filter((rd) => rd.id !== editingReadoutId),
@@ -966,6 +970,15 @@ export function ReadoutDefinitionDialog({
                   </Select>
                 </div>
               )}
+              {/* A thermal shift window's readouts keep their own reading (by size). */}
+              {rdDataType === "numeric" &&
+                !protocol.readout_definitions.find((rd) => rd.id === editingReadoutId)
+                  ?.melt_config && (
+                  <div className="space-y-1">
+                    <Label>Best value</Label>
+                    <BestValueSelect value={rdBestDirection} onChange={setRdBestDirection} />
+                  </div>
+                )}
               {!rdIsCalculated && (
                 <div className="space-y-1">
                   <Label>Normalization</Label>

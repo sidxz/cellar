@@ -39,6 +39,7 @@ from cellar.domain.screening_assay.events import (
     ProtocolUpdated,
 )
 from cellar.domain.screening_assay.melt_window import MeltMeasure, MeltReadoutConfig
+from cellar.domain.screening_assay.readout_best import BestDirection
 from cellar.domain.shared.entity import AggregateRoot, Entity
 from cellar.domain.shared.enums import ConcentrationUnit
 from cellar.domain.shared.errors import ConflictError, NotFoundError, ValidationError
@@ -322,6 +323,7 @@ class ReadoutDefinition(Entity):
         pick_list_values: list[PickListValue | str | dict[str, object]] | None = None,
         dose_response_config: DoseResponseConfig | None = None,
         melt_config: MeltReadoutConfig | None = None,
+        best_direction: BestDirection | str | None = None,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
     ) -> None:
@@ -410,6 +412,14 @@ class ReadoutDefinition(Entity):
 
         self.protocol_id = protocol_id
         self.name = readout_name(name)
+        # Which of a compound's values stands for it; None reads it as its kind implies
+        # (``readout_best.best_direction``). Display only: editable while in use.
+        if best_direction and best_direction not in tuple(BestDirection):
+            raise ValidationError(
+                f"Best value must be the highest, the lowest or the largest change either way "
+                f"('{name.strip()}')"
+            )
+        self.best_direction = BestDirection(best_direction) if best_direction else None
         # Optional documentation — surfaced in the readout-data table
         # header tooltip, the import wizard, and the viewer dialog. Pure
         # cosmetic: editable on unlocked ACTIVE since no run-data
@@ -1408,13 +1418,14 @@ class Protocol(AggregateRoot):
         ) = _UNSET,
         dose_response_config: DoseResponseConfig | _UnsetT | None = _UNSET,
         melt_config: MeltReadoutConfig | _UnsetT | None = _UNSET,
+        best_direction: BestDirection | _UnsetT | None = _UNSET,
         usage: ReadoutUsage | None = None,
     ) -> None:
         """Update fields on an existing readout definition.
 
         On DRAFT protocols: any field is editable.
         On unlocked ACTIVE protocols: cosmetic fields (display_order,
-        precision, unit) are always editable. Structural changes (rename,
+        precision, unit, best_direction) are always editable. Structural changes (rename,
         data_type, aggregation, normalizations, is_calculated/formula,
         dose_response_config, pick_list_values, melt_config) are allowed
         while nothing uses the readout — ``usage`` is what the caller found
@@ -1492,6 +1503,9 @@ class Protocol(AggregateRoot):
             ),
             melt_config=(
                 existing.melt_config if melt_config is _UNSET else melt_config  # type: ignore[arg-type]
+            ),
+            best_direction=(
+                existing.best_direction if best_direction is _UNSET else best_direction  # type: ignore[arg-type]
             ),
             created_at=existing.created_at,
         )

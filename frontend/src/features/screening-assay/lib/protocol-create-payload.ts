@@ -24,6 +24,7 @@ export function readoutDefinitionsPayload(
         is_calculated: rd.is_calculated,
         calculation_formula: rd.is_calculated ? rd.calculation_formula || null : null,
         calculation_scope: rd.is_calculated ? rd.calculation_scope : "compound",
+        best_direction: rd.data_type === "numeric" && rd.best_direction ? rd.best_direction : null,
         display_order: rd.display_order,
       };
       if (rd.data_type === "pick_list") {
