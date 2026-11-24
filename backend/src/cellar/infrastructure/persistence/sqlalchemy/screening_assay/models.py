@@ -302,6 +302,11 @@ class ReadoutDefinitionModel(Base, EntityModelMixin):
     )
     is_calculated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     calculation_formula: Mapped[str | None] = mapped_column(Text)
+    # "compound" (each compound's averaged values) or "well" (each well, with its plate's
+    # control averages).
+    calculation_scope: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default="compound"
+    )
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     pick_list_values: Mapped[list | None] = mapped_column(JSONB)
     dose_response_config: Mapped[dict | None] = mapped_column(JSONB)

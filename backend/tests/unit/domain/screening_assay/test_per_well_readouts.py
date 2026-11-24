@@ -89,3 +89,17 @@ def test_changing_the_scope_of_a_readout_in_use_needs_a_new_version() -> None:
     used = ReadoutUsage(reasons=("has values in 3 runs",))
     with pytest.raises(ConflictError, match="calculation_scope"):
         protocol.update_readout_definition(calc.id, calculation_scope=WELL, usage=used)
+
+
+def test_a_new_version_keeps_the_scope() -> None:
+    from cellar.domain.screening_assay.protocol_versioning_service import (
+        ProtocolVersioningService,
+    )
+
+    protocol = _protocol(_rd("Tm"), _per_well("ΔTm", "[Tm] - neg_mean([Tm])"))
+    protocol.publish()
+    successor = ProtocolVersioningService().create_new_version(protocol)
+    assert [rd.calculation_scope for rd in successor.readout_definitions] == [
+        CalculationScope.COMPOUND,
+        WELL,
+    ]
