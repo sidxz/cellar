@@ -48,6 +48,7 @@ import {
   type ReadoutDataType,
 } from "../../types";
 import { FormulaInput } from "../formula-input";
+import { FormulaScopePresets } from "../formula-scope-presets";
 import { InterceptsEditor } from "../intercepts-editor";
 import { PickListEditor } from "../pick-list-editor";
 import { NormalizationCheckboxGroup } from "../readout-normalization-checkboxes";
@@ -274,6 +275,26 @@ export function ReadoutRow({
             </div>
             {rd?.is_calculated && (
               <div className="grid gap-1">
+                <Controller
+                  control={form.control}
+                  name={`readouts.${index}.calculation_scope`}
+                  render={({ field: f }) => (
+                    <FormulaScopePresets
+                      scope={f.value}
+                      onScope={f.onChange}
+                      onPreset={(formula) =>
+                        form.setValue(`readouts.${index}.calculation_formula`, formula, {
+                          shouldDirty: true,
+                        })
+                      }
+                      readoutNames={readouts
+                        .filter(
+                          (other, i) => i !== index && other.name.trim() && !other.is_calculated,
+                        )
+                        .map((r) => r.name.trim())}
+                    />
+                  )}
+                />
                 <Label className="text-xs">Formula</Label>
                 <Controller
                   control={form.control}

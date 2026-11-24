@@ -3,6 +3,20 @@ import { defaultReadout } from "../components/create-protocol/form-values";
 import { readoutDefinitionsPayload, transitionsPayload } from "./protocol-create-payload";
 
 describe("readoutDefinitionsPayload", () => {
+  it("sends a per-well formula's scope, averaged per compound", () => {
+    const [, dtm] = readoutDefinitionsPayload([
+      { ...defaultReadout(1), name: "Tm" },
+      {
+        ...defaultReadout(2),
+        name: "ΔTm",
+        is_calculated: true,
+        calculation_formula: "[Tm] - neg_mean([Tm])",
+        calculation_scope: "well",
+      },
+    ]);
+    expect(dtm).toMatchObject({ calculation_scope: "well", aggregation: "mean" });
+  });
+
   it("sends the layer a curve fits", () => {
     const [, ic50] = readoutDefinitionsPayload([
       { ...defaultReadout(1), name: "Signal", normalizations: ["percent_inhibition", "z_score"] },

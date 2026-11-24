@@ -15,14 +15,19 @@ export function readoutDefinitionsPayload(
   return readouts
     .filter((rd) => rd.name.trim())
     .map((rd) => {
+      // A per-well formula's values are averaged per compound, like measured ones.
+      const perWell = rd.is_calculated && rd.calculation_scope === "well";
       const base: CreateReadoutDefinitionInput = {
         name: rd.name.trim(),
         data_type: rd.data_type as CreateReadoutDefinitionInput["data_type"],
         unit: rd.unit || null,
-        aggregation: rd.aggregation as CreateReadoutDefinitionInput["aggregation"],
+        aggregation: perWell
+          ? "mean"
+          : (rd.aggregation as CreateReadoutDefinitionInput["aggregation"]),
         normalizations: rd.normalizations,
         is_calculated: rd.is_calculated,
         calculation_formula: rd.is_calculated ? rd.calculation_formula || null : null,
+        calculation_scope: rd.is_calculated ? rd.calculation_scope : "compound",
         display_order: rd.display_order,
       };
       if (rd.data_type === "pick_list") {

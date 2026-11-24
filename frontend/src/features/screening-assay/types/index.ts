@@ -1,6 +1,7 @@
 import type { OntologyTerm } from "@/shared/components/ontology-search-input";
 import type {
   AddConditionDefinitionRequest,
+  AddReadoutDefinitionRequest,
   ClassifyDoseResponseCurveRequest,
   CollectionCoverageResponse,
   ConditionDefinitionResponse,
@@ -39,6 +40,7 @@ import type {
   ProtocolTargetRefResponse,
   ReadoutDataResponse,
   ReadoutDefInfoResponse,
+  ReadoutDefinitionResponse,
   RefitDoseResponseCurveRequest,
   RelabelPositionsResponse,
   RunCountsResponse as RunCountsResponseModel,
@@ -352,6 +354,9 @@ export interface ReadoutDefinition {
   normalizations: ReadoutNormalization[];
   is_calculated: boolean;
   calculation_formula: string | null;
+  /** "well": worked out for each well with its plate's control averages. Optional for
+   *  hand-built fixtures (absent reads as "compound"). */
+  calculation_scope?: ReadoutDefinitionResponse["calculation_scope"];
   display_order: number;
   /** Pick-list values for PICK_LIST data_type. Each item is
    *  `{label, color?}` where color is a 7-char hex (#rrggbb) or null
@@ -616,6 +621,7 @@ export interface CreateReadoutDefinitionInput {
   description?: string | null;
   is_calculated?: boolean;
   calculation_formula?: string | null;
+  calculation_scope?: AddReadoutDefinitionRequest["calculation_scope"];
   display_order?: number;
   /** Pick-list values: each item is `{label, color?}` or a bare string
    *  (legacy). The backend's _normalize_pick_list_values lifts strings

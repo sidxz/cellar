@@ -5,6 +5,7 @@ import type { Protocol } from "../../types";
 import { DesignTab } from "./design-tab";
 
 const remove = vi.hoisted(() => ({ mutate: vi.fn() }));
+const update = vi.hoisted(() => ({ mutate: vi.fn() }));
 const usage = vi.hoisted(() => ({
   hook: vi.fn<(protocolId: string, enabled: boolean) => { data?: ReadoutUsageResponse[] }>(),
 }));
@@ -20,7 +21,7 @@ vi.mock("../../hooks/use-protocols", () => {
     useChangeTransitionRange: () => ({ mutate: range.change, isPending: false }),
     useAddReadoutDefinition: idle,
     useRemoveReadoutDefinition: () => ({ mutate: remove.mutate, isPending: false }),
-    useUpdateReadoutDefinition: idle,
+    useUpdateReadoutDefinition: () => ({ mutate: update.mutate, isPending: false }),
     useReadoutUsage: usage.hook,
     useProtocols: () => ({ data: [] }),
     useAddConditionDefinition: idle,
@@ -90,6 +91,33 @@ beforeEach(() => {
   remove.mutate.mockClear();
   usage.hook.mockReset();
   usage.hook.mockReturnValue({ data: USAGE });
+});
+
+describe("DesignTab, a readout worked out for each well", () => {
+  it("opens showing For each well and keeps it on save", () => {
+    update.mutate.mockClear();
+    const dtm = {
+      ...readout("dtm", "ΔTm"),
+      unit: "°C",
+      is_calculated: true,
+      calculation_formula: "[Signal] - neg_mean([Signal])",
+      calculation_scope: "well",
+    };
+    render(
+      <DesignTab
+        protocol={protocol({ readout_definitions: [readout("unused", "Signal"), dtm] })}
+        protocolId="p1"
+      />,
+    );
+    fireEvent.click(editButton("ΔTm"));
+    expect(screen.getByRole("radio", { name: "For each well" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    expect(update.mutate.mock.calls[0][0].data).toMatchObject({
+      calculation_scope: "well",
+      calculation_formula: "[Signal] - neg_mean([Signal])",
+      aggregation: "mean",
+    });
+  });
 });
 
 describe("DesignTab readouts of a published protocol", () => {

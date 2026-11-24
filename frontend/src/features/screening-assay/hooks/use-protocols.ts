@@ -4,6 +4,7 @@ import { createCrudHooks } from "@/shared/hooks/create-crud-hooks";
 import { API_V1, customInstance } from "@/shared/lib/api/custom-instance";
 import type {
   AddConditionDefinitionRequest,
+  AddReadoutDefinitionRequest,
   AddTemperatureWindowRequest,
   CorrectProtocolRequest,
   ProtocolSummaryResponse,
@@ -12,6 +13,7 @@ import type {
   TransitionRangeChangedResponse,
   TransitionRangePreviewResponse,
   UpdateConditionDefinitionRequest,
+  UpdateReadoutDefinitionRequest,
 } from "@/shared/lib/api/model";
 import { showError, showSuccess, showWarning } from "@/shared/lib/toast";
 import type { PaginatedResponse } from "@/shared/types/pagination";
@@ -163,20 +165,7 @@ export function useReadoutUsage(protocolId: string, enabled: boolean) {
 export function useAddReadoutDefinition(protocolId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: {
-      name: string;
-      data_type: string;
-      unit?: string | null;
-      aggregation?: string;
-      normalizations?: string[];
-      normalization?: string;
-      is_calculated?: boolean;
-      calculation_formula?: string | null;
-      display_order?: number;
-      description?: string | null;
-      pick_list_values?: Array<{ label: string; color?: string | null } | string> | null;
-      dose_response_config?: Record<string, unknown> | null;
-    }) =>
+    mutationFn: (data: AddReadoutDefinitionRequest) =>
       customInstance<Protocol>({
         url: `${API_V1}/protocols/${protocolId}/readout-definitions`,
         method: "POST",
@@ -269,21 +258,7 @@ export function useUpdateReadoutDefinition(protocolId: string) {
       data,
     }: {
       definitionId: string;
-      data: {
-        name?: string;
-        description?: string | null;
-        data_type?: string;
-        unit?: string | null;
-        aggregation?: string;
-        precision?: number | null;
-        normalizations?: string[];
-        normalization?: string;
-        is_calculated?: boolean;
-        calculation_formula?: string | null;
-        display_order?: number;
-        pick_list_values?: Array<{ label: string; color?: string | null } | string> | null;
-        dose_response_config?: Record<string, unknown> | null;
-      };
+      data: UpdateReadoutDefinitionRequest;
     }) =>
       customInstance<Protocol>({
         url: `${API_V1}/protocols/${protocolId}/readout-definitions/${definitionId}`,

@@ -99,6 +99,11 @@ export function ReadoutDefinitionViewerDialog({
                   value={readoutDef.calculation_formula}
                   monospace
                 />
+                {readoutDef.calculation_scope === "well" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    For each well, with its plate's control averages
+                  </p>
+                )}
               </div>
             )}
             {readoutDef.pick_list_values && readoutDef.pick_list_values.length > 0 && (

@@ -35,6 +35,7 @@ export function prefillFromProtocol(p: Protocol): ProtocolPrefill {
             normalizations: rd.normalizations ?? [],
             is_calculated: rd.is_calculated,
             calculation_formula: rd.calculation_formula ?? "",
+            calculation_scope: rd.calculation_scope === "well" ? "well" : "compound",
             display_order: rd.display_order ?? i + 1,
             pick_list_values: rd.pick_list_values ?? [],
             ...(dr

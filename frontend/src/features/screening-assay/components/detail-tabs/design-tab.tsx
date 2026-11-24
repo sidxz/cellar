@@ -598,6 +598,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             rdPickListValues,
             rdIsCalculated,
             rdCalculationFormula,
+            rdCalculationScope,
             buildDoseResponseConfig,
             resetDoseResponseFields,
             setRdName,
@@ -609,6 +610,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             setRdPickListValues,
             setRdIsCalculated,
             setRdCalculationFormula,
+            setRdCalculationScope,
           } = rdForm;
           const cleanedPickList = rdPickListValues
             .filter((v: PickListValue) => v.label.trim())
@@ -617,6 +619,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               color: v.color || null,
             }));
           const isCalc = rdDataType === "numeric" && rdIsCalculated;
+          const perWell = isCalc && rdCalculationScope === "well";
           addReadoutDef.mutate(
             {
               name: rdName.trim(),
@@ -626,10 +629,12 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               // Calculated readouts: send empty aggregation +
               // normalizations so the BE doesn't store stale values
               // alongside the formula (calc engine ignores them).
-              aggregation: isCalc ? "none" : rdAggregation,
+              // A per-well formula's values are averaged per compound, like measured ones.
+              aggregation: perWell ? "mean" : isCalc ? "none" : rdAggregation,
               normalizations: isCalc ? [] : rdNormalizations,
               is_calculated: isCalc,
               calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
+              calculation_scope: perWell ? "well" : "compound",
               pick_list_values: rdDataType === "pick_list" ? cleanedPickList : undefined,
               dose_response_config: buildDoseResponseConfig(),
             },
@@ -644,6 +649,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                 setRdPickListValues([]);
                 setRdIsCalculated(false);
                 setRdCalculationFormula("");
+                setRdCalculationScope("compound");
                 resetDoseResponseFields();
                 setAddReadoutOpen(false);
               },
@@ -680,6 +686,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             rdPickListValues,
             rdIsCalculated,
             rdCalculationFormula,
+            rdCalculationScope,
             buildDoseResponseConfig,
           } = rdForm;
           const cleanedPickList = rdPickListValues
@@ -689,6 +696,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               color: v.color || null,
             }));
           const isCalc = rdDataType === "numeric" && rdIsCalculated;
+          const perWell = isCalc && rdCalculationScope === "well";
           updateReadoutDef.mutate(
             {
               definitionId: editingReadoutId,
@@ -697,10 +705,11 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                 description: rdDescription.trim() || null,
                 data_type: rdDataType,
                 unit: rdUnit.trim() || null,
-                aggregation: isCalc ? "none" : rdAggregation,
+                aggregation: perWell ? "mean" : isCalc ? "none" : rdAggregation,
                 normalizations: isCalc ? [] : rdNormalizations,
                 is_calculated: isCalc,
                 calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
+                calculation_scope: perWell ? "well" : "compound",
                 pick_list_values: rdDataType === "pick_list" ? cleanedPickList : null,
                 dose_response_config: buildDoseResponseConfig(),
               },

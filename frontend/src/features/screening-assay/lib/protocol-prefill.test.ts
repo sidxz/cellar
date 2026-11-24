@@ -122,3 +122,25 @@ describe("prefillFromProtocol, thermal shift", () => {
     ]);
   });
 });
+
+describe("prefillFromProtocol, a per-well formula", () => {
+  it("keeps what the formula is worked out for", () => {
+    const perWell = {
+      ...source,
+      readout_definitions: [
+        { name: "Tm", data_type: "numeric", unit: "°C", is_calculated: false, display_order: 1 },
+        {
+          name: "ΔTm",
+          data_type: "numeric",
+          unit: "°C",
+          is_calculated: true,
+          calculation_formula: "[Tm] - neg_mean([Tm])",
+          calculation_scope: "well",
+          display_order: 2,
+        },
+      ],
+    } as unknown as Protocol;
+    const readouts = prefillFromProtocol(perWell).values.readouts;
+    expect(readouts.map((r) => r.calculation_scope)).toEqual(["compound", "well"]);
+  });
+});

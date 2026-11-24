@@ -48,6 +48,7 @@ import {
   type ReadoutNormalization,
 } from "../../types";
 import { FormulaInput } from "../formula-input";
+import { FormulaScopePresets } from "../formula-scope-presets";
 import { InterceptsEditor } from "../intercepts-editor";
 import { PickListEditor } from "../pick-list-editor";
 import { NormalizationCheckboxGroup } from "../readout-normalization-checkboxes";
@@ -753,6 +754,8 @@ export function ReadoutDefinitionDialog({
     setRdIsCalculated,
     rdCalculationFormula,
     setRdCalculationFormula,
+    rdCalculationScope,
+    setRdCalculationScope,
     rdDataType,
     setRdDataType,
     rdUnit,
@@ -904,6 +907,15 @@ export function ReadoutDefinitionDialog({
               )}
               {rdIsCalculated && rdDataType === "numeric" && (
                 <div className="space-y-1">
+                  <FormulaScopePresets
+                    scope={rdCalculationScope}
+                    onScope={setRdCalculationScope}
+                    onPreset={setRdCalculationFormula}
+                    readoutNames={protocol.readout_definitions
+                      .filter((rd) => rd.id !== editingReadoutId && !rd.is_calculated)
+                      .map((rd) => rd.name)}
+                    disabled={!isAdd && !canRestructure}
+                  />
                   <Label>Formula</Label>
                   <FormulaInput
                     value={rdCalculationFormula}
