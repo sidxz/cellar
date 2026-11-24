@@ -43,8 +43,8 @@ async def test_labels_match_as_at_import_whole_or_before_a_bracketed_suffix(
             # Each label comes back as written, matched or not.
             {"label": "ABC-0000001 (50 µM)", "compound": compound},
             {"label": "DMSO (5%)", "compound": None},
-            # A registration number is not a registered identifier; the import skips it too.
-            {"label": reg, "compound": None},
+            # A compound's own registration number names it, here as at import.
+            {"label": reg, "compound": compound},
         ]
     }
 
