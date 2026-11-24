@@ -208,6 +208,9 @@ class ReadoutDefinitionResponse(BaseModel):
     normalizations: list[str] = []
     is_calculated: bool
     calculation_formula: str | None = None
+    # "compound" (each compound's averaged values) or "well" (each well, with its plate's
+    # control averages).
+    calculation_scope: str = "compound"
     display_order: int
     # Pick-list values for PICK_LIST data_type. Each is `{label, color}`
     # where color is a 7-char hex (#rrggbb) or null for "auto". The shape
@@ -371,6 +374,7 @@ class ProtocolResponse(BaseModel):
                     normalizations=sorted(n.value for n in rd.normalizations),
                     is_calculated=rd.is_calculated,
                     calculation_formula=rd.calculation_formula,
+                    calculation_scope=rd.calculation_scope.value,
                     display_order=rd.display_order,
                     pick_list_values=(
                         [v.to_dict() for v in rd.pick_list_values] if rd.pick_list_values else None
@@ -559,6 +563,7 @@ class AddReadoutDefinitionRequest(BaseModel):
     normalizations: list[str] = []
     is_calculated: bool = False
     calculation_formula: str | None = None
+    calculation_scope: Literal["compound", "well"] = "compound"
     display_order: int = 0
     # Pick-list values: each item is either a `{label, color?}` dict
     # (preferred) or a bare string (legacy). The use case lifts strings
@@ -580,6 +585,7 @@ class UpdateReadoutDefinitionRequest(BaseModel):
     normalizations: list[str] | None = None
     is_calculated: bool | None = None
     calculation_formula: str | None = None
+    calculation_scope: Literal["compound", "well"] | None = None
     display_order: int | None = None
     pick_list_values: list[dict | str] | None = None
     dose_response_config: dict | None = None
@@ -1318,6 +1324,7 @@ async def add_readout_definition(
         normalizations=body.normalizations,
         is_calculated=body.is_calculated,
         calculation_formula=body.calculation_formula,
+        calculation_scope=body.calculation_scope,
         display_order=body.display_order,
         pick_list_values=body.pick_list_values,
         dose_response_config=body.dose_response_config,
@@ -1355,6 +1362,7 @@ async def update_readout_definition(
         "data_type",
         "aggregation",
         "is_calculated",
+        "calculation_scope",
         "display_order",
     ):
         if key in sent:

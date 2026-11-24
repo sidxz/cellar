@@ -26,7 +26,9 @@ from cellar.application.shared.command import Command
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.query import Query
 from cellar.application.shared.unit_of_work import UnitOfWork
+from cellar.domain.screening_assay.control_functions import bind_control_refs, control_refs
 from cellar.domain.screening_assay.enums import (
+    CalculationScope,
     ProtocolStatus,
     ReadoutAggregation,
     ReadoutDataType,
@@ -62,6 +64,8 @@ class AddReadoutDefinitionCommand(Command):
     normalizations: list[str] | None = None
     is_calculated: bool = False
     calculation_formula: str | None = None
+    # "compound" or "well": what the formula is worked out for.
+    calculation_scope: str = "compound"
     display_order: int = 0
     # Each item is `{label, color?}` dict or a bare string (legacy);
     # the entity's _normalize_pick_list_values lifts strings to dicts.
@@ -74,6 +78,13 @@ class RemoveReadoutDefinitionCommand(Command):
     workspace_id: uuid.UUID
     protocol_id: uuid.UUID
     definition_id: uuid.UUID
+
+
+def _validate_formula(evaluator: FormulaEvaluator, formula: str, names: list[str]) -> None:
+    """The formula runs on these readout names; a control average (``neg_mean([Tm])``) is
+    bound like a readout. Whether the scope allows control averages is the domain's check."""
+    refs = control_refs(formula)
+    evaluator.validate(bind_control_refs(formula), [*names, *(r.key for r in refs)])
 
 
 # Sentinel to distinguish "not provided" from "set to None" in partial updates.
@@ -96,6 +107,7 @@ class UpdateReadoutDefinitionCommand(Command):
     normalizations: list[str] | object | None = _UNSET
     is_calculated: bool | None = None
     calculation_formula: str | object | None = _UNSET
+    calculation_scope: str | None = None
     display_order: int | None = None
     pick_list_values: list[dict | str] | object | None = _UNSET
     dose_response_config: dict | object | None = _UNSET
@@ -159,7 +171,9 @@ class AddReadoutDefinition:
             if input.is_calculated and input.calculation_formula and self._formula_evaluator:
                 available_names = [rd.name for rd in protocol.readout_definitions]
                 try:
-                    self._formula_evaluator.validate(input.calculation_formula, available_names)
+                    _validate_formula(
+                        self._formula_evaluator, input.calculation_formula, available_names
+                    )
                 except DomainError as exc:
                     return Failure(exc)
 
@@ -185,6 +199,7 @@ class AddReadoutDefinition:
                 normalizations=resolved_normalizations,
                 is_calculated=input.is_calculated,
                 calculation_formula=input.calculation_formula,
+                calculation_scope=CalculationScope(input.calculation_scope),
                 display_order=input.display_order,
                 pick_list_values=input.pick_list_values,
                 dose_response_config=dr_config,
@@ -326,6 +341,8 @@ class UpdateReadoutDefinition:
                 kwargs["is_calculated"] = input.is_calculated
             if input.calculation_formula is not _UNSET:
                 kwargs["calculation_formula"] = input.calculation_formula
+            if input.calculation_scope is not None:
+                kwargs["calculation_scope"] = CalculationScope(input.calculation_scope)
             if input.display_order is not None:
                 kwargs["display_order"] = input.display_order
             if input.pick_list_values is not _UNSET:
@@ -360,7 +377,7 @@ class UpdateReadoutDefinition:
                     rd.name for rd in protocol.readout_definitions if rd.id != input.definition_id
                 ]
                 try:
-                    self._formula_evaluator.validate(formula, available_names)
+                    _validate_formula(self._formula_evaluator, formula, available_names)
                 except DomainError as exc:
                     return Failure(exc)
 

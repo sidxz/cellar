@@ -32,6 +32,7 @@ from cellar.application.shared.command import Command
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.screening_assay.enums import (
+    CalculationScope,
     ConditionDataType,
     PosControlSignal,
     ProtocolType,
@@ -194,6 +195,9 @@ class CreateProtocol:
                     normalizations=resolved_norms,
                     is_calculated=rd.get("is_calculated", False),
                     calculation_formula=rd.get("calculation_formula"),
+                    calculation_scope=CalculationScope(
+                        rd.get("calculation_scope") or CalculationScope.COMPOUND
+                    ),
                     display_order=rd.get("display_order", 0),
                     pick_list_values=rd.get("pick_list_values"),
                     dose_response_config=dr_config,
