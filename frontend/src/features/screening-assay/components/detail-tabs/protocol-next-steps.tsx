@@ -48,16 +48,14 @@ export function ProtocolNextSteps({
             <li key={name} className="flex items-center gap-3">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
               <span>
-                ΔTm set up: {name}, {t.low}–{t.high} °C on {signalLabel(t.channel)}
+                ΔTm uses {name} over {t.low}–{t.high} °C on {signalLabel(t.channel)}
               </span>
             </li>
           ))}
           {draft && (
             <li className="flex flex-wrap items-center gap-3">
               <span className="w-4 text-center font-medium text-muted-foreground">{++step}</span>
-              <span className="flex-1">
-                Publish the protocol. Runs start from a published protocol.
-              </span>
+              <span className="flex-1">Publish the protocol before starting a run.</span>
               <Button size="sm" onClick={onPublish} disabled={publishing || protocol.is_locked}>
                 <Send className="mr-2 h-4 w-4" />
                 Publish
@@ -72,7 +70,7 @@ export function ProtocolNextSteps({
               variant={draft ? "outline" : "default"}
               onClick={onNewRun}
               disabled={draft}
-              title={draft ? "Publish first" : undefined}
+              title={draft ? "Publish the protocol first" : undefined}
             >
               <Plus className="mr-2 h-4 w-4" />
               New run

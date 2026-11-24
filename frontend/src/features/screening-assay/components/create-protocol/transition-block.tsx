@@ -63,7 +63,7 @@ export function TransitionBlock({
         <div className="flex items-start gap-3">
           <div className="grid flex-1 gap-1">
             <Label htmlFor={`${id}-name`} className="text-xs">
-              Transition
+              Transition name
             </Label>
             <Input
               id={`${id}-name`}
@@ -83,7 +83,7 @@ export function TransitionBlock({
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
                   <SelectTrigger id={`${id}-signal`} aria-label="Signal">
-                    <SelectValue placeholder="Select signal..." />
+                    <SelectValue placeholder="Choose a signal" />
                   </SelectTrigger>
                   <SelectContent>
                     {options.map((s) => (
@@ -114,31 +114,31 @@ export function TransitionBlock({
               <Input
                 type="number"
                 className="w-20"
-                aria-label="Range low (°C)"
+                aria-label="Minimum temperature (°C)"
                 {...form.register(`${path}.low`)}
               />
               <span className="text-muted-foreground">–</span>
               <Input
                 type="number"
                 className="w-20"
-                aria-label="Range high (°C)"
+                aria-label="Maximum temperature (°C)"
                 {...form.register(`${path}.high`)}
               />
               <span className="text-sm text-muted-foreground">°C</span>
             </div>
           </div>
           <div className="flex items-center gap-4 pb-2">
-            <span className="text-xs text-muted-foreground">Reports</span>
+            <span className="text-xs text-muted-foreground">Values to report</span>
             {tick("tm", "Tm")}
             {tick("delta_tm", "ΔTm")}
           </div>
         </div>
         {inverted ? (
-          <p className="text-xs text-destructive">Low must be below high.</p>
+          <p className="text-xs text-destructive">Enter a minimum temperature below the maximum.</p>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Leave the full ramp if you don't know yet. The first run shows where your protein
-            unfolds and lets you narrow it.
+            If you're unsure of the range, keep the full ramp. The first run shows where your
+            protein unfolds so you can narrow the range.
           </p>
         )}
       </CardContent>

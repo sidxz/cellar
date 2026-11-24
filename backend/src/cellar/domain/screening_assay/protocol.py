@@ -604,7 +604,7 @@ def _check_dose_unit(definition: ReadoutDefinition, dose_unit: ConcentrationUnit
         and canonical_unit(definition.unit) != canonical_unit(dose_unit.value)
     ):
         raise ValidationError(
-            f"Readout '{definition.name}' must be in the protocol's dose unit ({dose_unit.value})"
+            f"Use the protocol's dose unit ({dose_unit.value}) for readout '{definition.name}'."
         )
 
 

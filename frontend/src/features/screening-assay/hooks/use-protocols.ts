@@ -252,10 +252,10 @@ export function useChangeTransitionRange(protocolId: string) {
       const stale = changed.runs_not_recalculated ?? 0;
       if (stale > 0) {
         showWarning(
-          `${window} now reads ${low}–${high} °C, but ${stale} ${stale === 1 ? "run" : "runs"} could not be recalculated and keep their old values. Select Recompute on each.`,
+          `The range for ${window} is now ${low}–${high} °C. ${stale} ${stale === 1 ? "run" : "runs"} kept the old values because recalculation failed. Select Recompute for each affected run.`,
         );
       } else {
-        showSuccess(`${window} now reads ${low}–${high} °C`);
+        showSuccess(`The range for ${window} is now ${low}–${high} °C.`);
       }
     },
   });

@@ -225,7 +225,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => setAddWindowOpen(true)}>
                 <Plus className="mr-1 h-4 w-4" />
-                Transition
+                Add transition
               </Button>
               <Button size="sm" variant="outline" onClick={() => setAddReadoutOpen(true)}>
                 <Plus className="mr-1 h-4 w-4" />

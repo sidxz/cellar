@@ -33,7 +33,7 @@ export function useTransitionRangeChange(protocolId: string, runId?: string) {
     setChecking(true);
     try {
       const preview = await fetchTransitionRangePreview(protocolId, range, runId);
-      if (!preview.allowed) setRefusal(preview.refusal ?? "This range cannot change.");
+      if (!preview.allowed) setRefusal(preview.refusal ?? "You can't change this range.");
       else if (preview.runs_recalculated === 0) change.mutate(range, { onSuccess: onApplied });
       else setAsking({ range, preview });
     } catch (e) {
@@ -78,7 +78,7 @@ export function TransitionRangeConfirm({ change }: { change: TransitionRangeChan
           href={`/assays/protocols/${change.protocolId}`}
           className="font-medium underline underline-offset-4"
         >
-          Changing the range needs a new protocol version
+          Use a new protocol version to change the range
         </Link>
       </p>
     );
@@ -90,9 +90,9 @@ export function TransitionRangeConfirm({ change }: { change: TransitionRangeChan
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <span>
-        This changes {range.window} to {fmt(range.low)}–{fmt(range.high)} °C for the protocol. {n}{" "}
-        other {n === 1 ? "run recalculates" : "runs recalculate"}
-        {lost > 0 ? `; ${lost} ${lost === 1 ? "loses" : "lose"} ΔTm` : ""}.
+        The protocol will use {fmt(range.low)}–{fmt(range.high)} °C as the range for {range.window}.{" "}
+        {n} other {n === 1 ? "run recalculates" : "runs recalculate"}
+        {lost > 0 ? `, and ${lost} ${lost === 1 ? "loses" : "lose"} ΔTm` : ""}.
       </span>
       <Button size="sm" onClick={change.confirm} disabled={change.working}>
         Change range

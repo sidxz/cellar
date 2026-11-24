@@ -284,9 +284,7 @@ describe("RunDataPanel holder awareness", () => {
     render(<RunDataPanel run={run} />);
     selectTab("Readouts");
     expect(
-      screen.getByText(
-        "2 positions have no batch, so they have no row here. Their values are on Traces.",
-      ),
+      screen.getByText("This table omits 2 positions without a batch. See their values on Traces."),
     ).toBeInTheDocument();
   });
 

@@ -1222,11 +1222,11 @@ describe("CreateProtocolDialog opened from a link", () => {
       pickCategory("Binding");
       expect(screen.getByRole("textbox", { name: "Transition name" })).toHaveValue("Unfolding");
       expect(screen.getByRole("combobox", { name: "Signal" })).toHaveTextContent("Ratio 350/330");
-      expect(screen.getByRole("spinbutton", { name: "Range low (°C)" })).toHaveValue(20);
-      expect(screen.getByRole("spinbutton", { name: "Range high (°C)" })).toHaveValue(95);
+      expect(screen.getByRole("spinbutton", { name: "Minimum temperature (°C)" })).toHaveValue(20);
+      expect(screen.getByRole("spinbutton", { name: "Maximum temperature (°C)" })).toHaveValue(95);
       expect(screen.getByRole("checkbox", { name: "Tm" })).toBeChecked();
       expect(screen.getByRole("checkbox", { name: "ΔTm" })).toBeChecked();
-      expect(screen.getByText(/Leave the full ramp if you don't know yet/)).toBeInTheDocument();
+      expect(screen.getByText(/keep the full ramp/)).toBeInTheDocument();
       expect(screen.queryByPlaceholderText("e.g., % Inhibition")).not.toBeInTheDocument();
     });
 
@@ -1234,7 +1234,7 @@ describe("CreateProtocolDialog opened from a link", () => {
       state.preview = complete;
       render(<CreateProtocolDialog open onOpenChange={() => {}} />);
       pickCategory("Binding");
-      fireEvent.change(screen.getByRole("spinbutton", { name: "Range low (°C)" }), {
+      fireEvent.change(screen.getByRole("spinbutton", { name: "Minimum temperature (°C)" }), {
         target: { value: "54" },
       });
       const payload = await submit();

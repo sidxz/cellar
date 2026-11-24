@@ -381,9 +381,9 @@ describe("InstrumentImportWizard", () => {
       hookState.value = withPreview(4, { replacePositions });
       renderWizard();
       expect(
-        screen.getByText(/Position 2 and Position 3 have no label in the file/),
+        screen.getByText(/The file has no labels for Position 2 and Position 3/),
       ).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Mark them unused" }));
+      fireEvent.click(screen.getByRole("button", { name: "Mark capillaries unused" }));
       const rows = replacePositions.mock.calls[0][0] as { used: boolean }[];
       expect(rows.map((r) => r.used)).toEqual([true, false, false]);
     });
@@ -392,7 +392,9 @@ describe("InstrumentImportWizard", () => {
       const setUseFileDate = vi.fn();
       hookState.value = withPreview(4, { fileDate: "2026-11-02", setUseFileDate });
       renderWizard();
-      const box = screen.getByRole("checkbox", { name: /Set the run date to Nov 2, 2026/ });
+      const box = screen.getByRole("checkbox", {
+        name: /Use the instrument's recording date \(Nov 2, 2026\)/,
+      });
       expect(box).toBeChecked();
       fireEvent.click(box);
       expect(setUseFileDate).toHaveBeenCalledWith(false);
@@ -410,7 +412,7 @@ describe("InstrumentImportWizard", () => {
       const replacePositions = vi.fn();
       hookState.value = withPreview(2, { replacePositions });
       renderWizard();
-      expect(screen.getByText(/the protein with no compound/)).toBeInTheDocument();
+      expect(screen.getByText(/protein without compound/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
       fireEvent.click(await screen.findByRole("option", { name: /Position 2/ }));
       const rows = replacePositions.mock.calls[0][0] as { key: string; wellType: string }[];
@@ -433,7 +435,9 @@ describe("InstrumentImportWizard", () => {
       hookState.value = withPreview(4);
       renderWizard();
       expect(
-        screen.getByText("No reference marked: you'll get Tm but no ΔTm until you mark one."),
+        screen.getByText(
+          "This run has no marked reference. It can report Tm. Mark a reference for ΔTm.",
+        ),
       ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
     });
@@ -443,7 +447,7 @@ describe("InstrumentImportWizard", () => {
       draft.positions[0] = { ...draft.positions[0], wellType: "reference" };
       hookState.value = withPreview(4, { draft });
       renderWizard();
-      expect(screen.queryByText(/No reference marked/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/no marked reference/)).not.toBeInTheDocument();
     });
   });
 });

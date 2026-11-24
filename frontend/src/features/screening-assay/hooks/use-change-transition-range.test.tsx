@@ -33,7 +33,7 @@ describe("useChangeTransitionRange", () => {
     act(() => result.current.mutate({ window: "Unfolding", low: 54, high: 95 }));
     await waitFor(() => expect(calls.showWarning).toHaveBeenCalled());
     expect(calls.showWarning.mock.calls[0][0]).toBe(
-      "Unfolding now reads 54–95 °C, but 2 runs could not be recalculated and keep their old values. Select Recompute on each.",
+      "The range for Unfolding is now 54–95 °C. 2 runs kept the old values because recalculation failed. Select Recompute for each affected run.",
     );
     expect(calls.customInstance).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -25,8 +25,8 @@ const fmt = (v: number) => `${Number(v.toFixed(1))}`;
 
 /** Where the card is not asking for anything missing, its heading says so. */
 const HEADINGS: Partial<Record<DeltaTmNeed["kind"], string>> = {
-  "name-leftover": "One more transition",
-  "other-signal": "ΔTm is on another signal",
+  "name-leftover": "Another reference transition",
+  "other-signal": "ΔTm uses another signal",
 };
 
 export interface DeltaTmNeedsCardProps {
@@ -50,7 +50,7 @@ export function DeltaTmNeedsCard(props: DeltaTmNeedsCardProps) {
     >
       <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
       <div className="grid flex-1 gap-2">
-        <p className="font-medium">{HEADINGS[props.need.kind] ?? "ΔTm needs one more answer"}</p>
+        <p className="font-medium">{HEADINGS[props.need.kind] ?? "One more step for ΔTm"}</p>
         <NeedBody {...props} />
       </div>
     </section>
@@ -70,14 +70,14 @@ function NeedBody({
   switch (need.kind) {
     case "name-transition":
       return (
-        <Line text="Name the transition ΔTm is about.">
+        <Line text="Name the transition to use for ΔTm.">
           {canEdit && <Answer onClick={onNamePeaks}>Name transitions</Answer>}
         </Line>
       );
     case "other-signal":
       return need.present ? (
-        <Line text={`ΔTm is on ${need.label}.`}>
-          <Answer onClick={() => onShowSignal(need.signalKey)}>Show it</Answer>
+        <Line text={`ΔTm uses the ${need.label} signal.`}>
+          <Answer onClick={() => onShowSignal(need.signalKey)}>Show signal</Answer>
         </Line>
       ) : (
         <Line text={`This run has no ${need.label} signal.`} />
@@ -86,7 +86,7 @@ function NeedBody({
       return need.canRelabel ? (
         <MarkReference run={run} positions={positions} canEdit={canEdit} />
       ) : (
-        <Line text="Labels change only while a run is in draft or in progress. To mark a reference, reject the run and rework it." />
+        <Line text="You can change labels only while the run is in draft or in progress. Reject and rework this run to mark a reference." />
       );
     case "pick-peak":
       return (
@@ -104,7 +104,7 @@ function NeedBody({
     case "name-leftover":
       return (
         <Leftover need={need} analysis={analysis} runId={run.id} canEdit={canEdit}>
-          <Answer onClick={onNamePeaks}>Name it</Answer>
+          <Answer onClick={onNamePeaks}>Name transition</Answer>
         </Leftover>
       );
     case "no-reference-transition": {
@@ -113,7 +113,7 @@ function NeedBody({
         <Line text={`The instrument reported no transition for ${need.reference}.`}>
           {ref && (
             <Answer variant="link" onClick={() => onShowPosition(ref.well_id)}>
-              Review its peaks
+              Review reference peaks
             </Answer>
           )}
         </Line>
@@ -200,24 +200,24 @@ function PickPeak({
     );
   };
 
-  const listed = `Its transitions: ${need.transitions.map(fmt).join(", ")} °C.`;
+  const listed = `The reference has transitions at ${need.transitions.map(fmt).join(", ")} °C.`;
   const question =
     need.peaks.length === 0
-      ? `${need.reference}${need.scope === "protocol" ? " (reference)" : " in this run"} has no transition between ${span}. ${listed}`
+      ? `${need.reference}${need.scope === "protocol" ? " (reference)" : " in this run"} has no transition in the ${span} range. ${listed}`
       : need.scope === "protocol"
         ? need.reason === "several"
-          ? `${need.reference} (reference) has ${n} transitions between ${span}. Which one is ΔTm about?`
-          : `${need.reference} (reference) has no transition between ${span}. ${listed}`
+          ? `${need.reference} (reference) has ${n} transitions in the ${span} range. Which transition should ΔTm use?`
+          : `${need.reference} (reference) has no transition in the ${span} range. ${listed}`
         : need.reason === "several"
-          ? `${need.reference} in this run has ${n} transitions between ${span}, unlike earlier runs.`
-          : `${need.reference} in this run has no transition between ${span}, unlike earlier runs.`;
+          ? `In this run, ${need.reference} has ${n} transitions in the ${span} range, unlike earlier runs.`
+          : `In this run, ${need.reference} has no transition in the ${span} range, unlike earlier runs.`;
 
   // Every transition is already another range's: nothing to pick here, only to look at.
   if (need.peaks.length === 0) {
     return (
       <Line text={question}>
         <Answer variant="link" onClick={onReview}>
-          Review its peaks
+          Review reference peaks
         </Answer>
       </Line>
     );
@@ -231,9 +231,7 @@ function PickPeak({
           need.peaks.map((p) =>
             protocolMode ? (
               <Answer key={p.stepId} onClick={() => setRange(p)} disabled={busy}>
-                {need.reason === "several" && need.scope === "protocol"
-                  ? `${fmt(p.value)} °C`
-                  : `Use ${fmt(p.value)} °C`}
+                Use {fmt(p.value)} °C
               </Answer>
             ) : (
               <Answer key={p.stepId} onClick={() => useForRun(p)} disabled={busy}>
@@ -248,12 +246,12 @@ function PickPeak({
       </Line>
       {canEdit && need.scope === "run" && !protocolMode && (
         <Answer variant="link" onClick={() => setProtocolMode(true)}>
-          or change the protocol's range
+          Change protocol range
         </Answer>
       )}
       {canEdit && need.scope === "run" && protocolMode && (
         <p className="text-xs text-muted-foreground">
-          Pick the transition the protocol's range should read for every run.
+          Choose the transition to include in the protocol range for every run.
         </p>
       )}
       <TransitionRangeConfirm change={change} />
@@ -286,13 +284,13 @@ function MarkReference({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor={id}>
-        Which position is the protein with no compound (e.g. DMSO or vehicle only)?
+        Which position contains protein without compound (for example, with DMSO or vehicle only)?
       </label>
       {canEdit && (
         <>
           <Select value={chosen} onValueChange={setChosen}>
             <SelectTrigger id={id} className="h-8 w-64" aria-label="Reference position">
-              <SelectValue placeholder="Choose the position…" />
+              <SelectValue placeholder="Choose a reference position" />
             </SelectTrigger>
             <SelectContent>
               {positions.map((p) => (
@@ -345,7 +343,7 @@ function Leftover({
       {canEdit && children}
       {canEdit && step && (
         <Answer variant="ghost" onClick={() => check(step)}>
-          Ignore
+          Ignore transition
         </Answer>
       )}
     </Line>

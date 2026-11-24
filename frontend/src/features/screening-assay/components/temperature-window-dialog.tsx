@@ -238,7 +238,7 @@ export function TemperatureWindowDialog({
 
         {channels.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No instrument format lists a signal to read a transition on.
+            No instrument file format lists a signal for measuring transitions.
           </p>
         ) : (
           <div className="grid gap-4 py-2">

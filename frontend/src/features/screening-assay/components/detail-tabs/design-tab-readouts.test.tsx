@@ -193,7 +193,7 @@ describe("DesignTab transitions", () => {
 
   it("offers a new transition before any run has traces", () => {
     render(<DesignTab protocol={thermal()} protocolId="p1" />);
-    expect(screen.getByRole("button", { name: "Transition" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add transition" })).toBeInTheDocument();
     expect(screen.getAllByText("Transition Unfolding: 20–95 °C, Ratio 350/330")).toHaveLength(2);
   });
 
@@ -205,9 +205,9 @@ describe("DesignTab transitions", () => {
       runs_losing_delta_tm: 0,
     });
     render(<DesignTab protocol={thermal()} protocolId="p1" />);
-    expect(screen.getAllByRole("button", { name: "Change Unfolding range" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Change Unfolding range" }));
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Low (°C)" }), {
+    expect(screen.getAllByRole("button", { name: "Change range for Unfolding" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Change range for Unfolding" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Minimum temperature (°C)" }), {
       target: { value: "54" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save range" }));
@@ -223,7 +223,7 @@ describe("DesignTab transitions", () => {
       runs_losing_delta_tm: 0,
     });
     render(<DesignTab protocol={thermal()} protocolId="p1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Change Unfolding range" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change range for Unfolding" }));
     fireEvent.click(screen.getByRole("button", { name: "Save range" }));
     expect(await screen.findByText(/used by approved or locked runs/)).toBeInTheDocument();
     expect(range.change).not.toHaveBeenCalled();
@@ -232,7 +232,7 @@ describe("DesignTab transitions", () => {
   it("offers no range change on a locked protocol", () => {
     render(<DesignTab protocol={thermal({ is_locked: true })} protocolId="p1" />);
     expect(
-      screen.queryByRole("button", { name: "Change Unfolding range" }),
+      screen.queryByRole("button", { name: "Change range for Unfolding" }),
     ).not.toBeInTheDocument();
   });
 });

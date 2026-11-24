@@ -41,15 +41,16 @@ def transition_readouts(
     Raises ValidationError for no measure, a repeated one, or a parameter without its measure
     (and the limits' own checks, through ``MeltReadoutConfig``)."""
     if not spec.measures or len(set(spec.measures)) != len(spec.measures):
-        raise ValidationError("Choose at least one value, each at most once")
+        raise ValidationError("Choose at least one value to report. Choose each value only once.")
     if (spec.threshold is not None) != (
         MeltMeasure.LOWEST_SHIFT_CONCENTRATION in spec.measures
     ) or (spec.concentration is not None) != (
         MeltMeasure.DELTA_TM_AT_CONCENTRATION in spec.measures
     ):
         raise ValidationError(
-            "A shift threshold goes with the lowest shifting concentration, and a "
-            "concentration with ΔTm at a stated concentration; neither goes alone"
+            "If you choose lowest shifting concentration, enter a shift threshold. If you "
+            "choose ΔTm at a stated concentration, enter that concentration. Leave each "
+            "blank otherwise."
         )
     dose = canonical_unit(dose_unit.value) or dose_unit.value
     readouts: list[ReadoutDefinition] = []

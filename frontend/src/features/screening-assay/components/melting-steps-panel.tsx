@@ -114,7 +114,7 @@ const FORM_TITLES = {
   reject: (peak: string) => `Exclude ${peak}`,
   correct: (peak: string) => `Move ${peak}`,
   assign: (peak: string) => `Use ${peak} as Tm`,
-  accepted: (peak: string) => `Mark ${peak} checked`,
+  accepted: (peak: string) => `Mark ${peak} as checked`,
   // Reached only from an excluded peak: a checked one is unmarked without a form.
   unreviewed: (peak: string) => `Restore ${peak}`,
 } as const;
@@ -139,8 +139,7 @@ function review(
 
 /** Said in the peaks list of the position looked at, not on every grid row: a ligand can
  *  merge or split a protein's transitions, so it is a thing to look at, not a fault. */
-export const PEAK_COUNT_DIFFERS =
-  "This position has a different number of peaks from the reference.";
+export const PEAK_COUNT_DIFFERS = "This position and the reference have different peak counts.";
 
 export interface MeltingStepsPanelProps {
   runId: string;

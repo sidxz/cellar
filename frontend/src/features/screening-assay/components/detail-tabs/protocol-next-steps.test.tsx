@@ -34,7 +34,7 @@ describe("ProtocolNextSteps", () => {
     );
     expect(screen.getByText("Next steps")).toBeInTheDocument();
     expect(
-      screen.getByText("ΔTm set up: Unfolding, 20–95 °C on Ratio 350/330"),
+      screen.getByText("ΔTm uses Unfolding over 20–95 °C on Ratio 350/330"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(onPublish).toHaveBeenCalledTimes(1);

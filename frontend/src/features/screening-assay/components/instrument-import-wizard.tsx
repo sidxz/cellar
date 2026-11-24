@@ -399,7 +399,7 @@ function ReviewStep({
     <div className="space-y-3 py-2">
       {noReference && (
         <Notice tone="warn">
-          No reference marked: you'll get Tm but no ΔTm until you mark one.
+          This run has no marked reference. It can report Tm. Mark a reference for ΔTm.
         </Notice>
       )}
       {unlabelled.size > 0 && (
@@ -407,8 +407,8 @@ function ReviewStep({
           <span className="flex flex-wrap items-center gap-2">
             <span>
               {unlabelled.size === 1
-                ? `${unlabelledNames} has no label in the file. An empty capillary?`
-                : `${unlabelledNames} have no label in the file. Empty capillaries?`}
+                ? `The file has no label for ${unlabelledNames}. Is this capillary empty?`
+                : `The file has no labels for ${unlabelledNames}. Are these capillaries empty?`}
             </span>
             <Button
               type="button"
@@ -420,7 +420,7 @@ function ReviewStep({
                 )
               }
             >
-              {unlabelled.size === 1 ? "Mark it unused" : "Mark them unused"}
+              {unlabelled.size === 1 ? "Mark capillary unused" : "Mark capillaries unused"}
             </Button>
           </span>
         </Notice>
@@ -433,7 +433,7 @@ function ReviewStep({
             onCheckedChange={(v) => onUseFileDate(v === true)}
           />
           <label htmlFor={dateId}>
-            Set the run date to {formatDate(fileDate)}, the day the file was recorded.
+            Use the instrument's recording date ({formatDate(fileDate)}) as the run date.
           </label>
         </div>
       )}
@@ -516,12 +516,12 @@ function ReferencePicker({
   return (
     <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
       <label htmlFor={id}>
-        <b>Reference:</b> the protein with no compound (e.g. DMSO or vehicle only). ΔTm is measured
-        against it.
+        <b>Reference:</b> protein without compound (for example, with DMSO or vehicle only). ΔTm is
+        calculated against its Tm.
       </label>
       <Select value={current ?? ""} onValueChange={onPick}>
         <SelectTrigger id={id} className="h-8 w-64" aria-label="Reference position">
-          <SelectValue placeholder="Choose the position…" />
+          <SelectValue placeholder="Choose a reference position" />
         </SelectTrigger>
         <SelectContent>
           {rows.map((r) => (

@@ -224,7 +224,9 @@ function choose(name: string, option: string) {
 /** The thermal header's analysis buttons: Transitions names them, Labels edits the labelling. */
 function analysisSetting(name: "Name transitions" | "Edit labeling") {
   fireEvent.click(
-    screen.getByRole("button", { name: name === "Edit labeling" ? "Labels" : "Transitions" }),
+    screen.getByRole("button", {
+      name: name === "Edit labeling" ? "Edit labels" : "Name transitions",
+    }),
   );
 }
 
@@ -635,7 +637,7 @@ describe("RunCurvesPanel", () => {
       render(<RunCurvesPanel runId="r1" run={RUN} />);
       expect(screen.queryByTestId("name-peaks")).not.toBeInTheDocument();
       const card = screen.getByRole("region", { name: "What ΔTm still needs" });
-      expect(within(card).getByText("Name the transition ΔTm is about.")).toBeInTheDocument();
+      expect(within(card).getByText("Name the transition to use for ΔTm.")).toBeInTheDocument();
       fireEvent.click(within(card).getByRole("button", { name: "Name transitions" }));
       expect(screen.getByTestId("name-peaks")).toBeInTheDocument();
     });
@@ -670,9 +672,9 @@ describe("RunCurvesPanel", () => {
       canEdit.value = false;
       withAnalysis({}, 0);
       const none = render(<RunCurvesPanel runId="r1" run={RUN} />);
-      expect(screen.getByText("Name the transition ΔTm is about.")).toBeInTheDocument();
+      expect(screen.getByText("Name the transition to use for ΔTm.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /name transitions/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Transitions" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Name transitions" })).not.toBeInTheDocument();
       expect(naming).toHaveLength(0);
       none.unmount();
       // Nor the quiet Edit beside a window that is already there.
@@ -1429,8 +1431,8 @@ describe("thermal workspace", () => {
     expect(screen.getByRole("button", { name: "Next to look at" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Looks right" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Review actions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Transitions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Labels" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Name transitions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit labels" })).toBeNull();
     expect(saveStep).not.toHaveBeenCalled();
   });
 });

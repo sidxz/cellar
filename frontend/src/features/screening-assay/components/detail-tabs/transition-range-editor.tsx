@@ -35,7 +35,7 @@ export function TransitionRangeEditor({
         variant="ghost"
         size="icon"
         className="ml-1 h-6 w-6"
-        aria-label={`Change ${window} range`}
+        aria-label={`Change range for ${window}`}
         onClick={() => {
           setLow(String(low));
           setHigh(String(high));
@@ -50,7 +50,7 @@ export function TransitionRangeEditor({
   return (
     <div className="mt-2 grid gap-2">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <label htmlFor={`${id}-low`}>Low (°C)</label>
+        <label htmlFor={`${id}-low`}>Minimum temperature (°C)</label>
         <Input
           id={`${id}-low`}
           type="number"
@@ -58,7 +58,7 @@ export function TransitionRangeEditor({
           value={lowText}
           onChange={(e) => setLow(e.target.value)}
         />
-        <label htmlFor={`${id}-high`}>High (°C)</label>
+        <label htmlFor={`${id}-high`}>Maximum temperature (°C)</label>
         <Input
           id={`${id}-high`}
           type="number"
@@ -76,7 +76,9 @@ export function TransitionRangeEditor({
         <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
           Cancel
         </Button>
-        {!valid && <span className="text-destructive">Low must be below high.</span>}
+        {!valid && (
+          <span className="text-destructive">Enter a minimum temperature below the maximum.</span>
+        )}
       </div>
       <TransitionRangeConfirm change={change} />
     </div>

@@ -511,7 +511,9 @@ class Run(AggregateRoot):
         approved or locked run keeps the date it was reviewed under."""
         self._guard_not_locked()
         if self.status not in (RunStatus.DRAFT, RunStatus.IN_PROGRESS):
-            raise ConflictError("A run's date changes only while it is draft or in progress")
+            raise ConflictError(
+                "You can change the run date only while the run is in draft or in progress."
+            )
         if new_date == self.run_date:
             return
         old = self.run_date

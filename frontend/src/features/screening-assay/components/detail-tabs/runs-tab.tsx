@@ -226,7 +226,7 @@ export function RunsTab({ protocol, protocolId, onCompareCurves, onNewRun }: Run
       },
       {
         colId: `control-delta-tm:${window}`,
-        headerName: named("Control ΔTm", window),
+        headerName: named("Positive control ΔTm", window),
         width: 150,
         minWidth: 130,
         cellClass: "tabular-nums",

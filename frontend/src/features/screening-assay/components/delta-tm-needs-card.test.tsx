@@ -105,10 +105,10 @@ describe("DeltaTmNeedsCard", () => {
     renderCard(pick("protocol"));
     expect(
       screen.getByText(
-        "MadR (reference) has 2 transitions between 20–95 °C. Which one is ΔTm about?",
+        "MadR (reference) has 2 transitions in the 20–95 °C range. Which transition should ΔTm use?",
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
     await waitFor(() => expect(calls.change).toHaveBeenCalledTimes(1));
     expect(calls.preview).toHaveBeenCalledWith(
       "p1",
@@ -126,10 +126,10 @@ describe("DeltaTmNeedsCard", () => {
       runs_losing_delta_tm: 1,
     });
     renderCard(pick("protocol"));
-    fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
     expect(
       await screen.findByText(
-        "This changes Unfolding to 54–95 °C for the protocol. 3 other runs recalculate; 1 loses ΔTm.",
+        "The protocol will use 54–95 °C as the range for Unfolding. 3 other runs recalculate, and 1 loses ΔTm.",
       ),
     ).toBeInTheDocument();
     expect(calls.change).not.toHaveBeenCalled();
@@ -145,9 +145,9 @@ describe("DeltaTmNeedsCard", () => {
       runs_losing_delta_tm: 0,
     });
     renderCard(pick("protocol"));
-    fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
     expect(
-      await screen.findByRole("link", { name: "Changing the range needs a new protocol version" }),
+      await screen.findByRole("link", { name: "Use a new protocol version to change the range" }),
     ).toBeInTheDocument();
     expect(calls.change).not.toHaveBeenCalled();
   });
@@ -155,7 +155,9 @@ describe("DeltaTmNeedsCard", () => {
   it("on a later run, uses the peak for this run only", () => {
     renderCard(pick("run"));
     expect(
-      screen.getByText(/MadR in this run has 2 transitions between 20–95 °C, unlike earlier runs/),
+      screen.getByText(
+        /In this run, MadR has 2 transitions in the 20–95 °C range, unlike earlier runs/,
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
     expect(calls.assign).toHaveBeenCalledWith(
@@ -163,9 +165,7 @@ describe("DeltaTmNeedsCard", () => {
       expect.anything(),
     );
     expect(calls.preview).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "or change the protocol's range" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change protocol range" })).toBeInTheDocument();
   });
 
   it("with no transition to offer, names them and points to the peaks instead of dangling", () => {
@@ -190,14 +190,14 @@ describe("DeltaTmNeedsCard", () => {
     );
     expect(
       screen.getByText(
-        "MadR in this run has no transition between 60–95 °C. Its transitions: 40 °C.",
+        "MadR in this run has no transition in the 60–95 °C range. The reference has transitions at 40 °C.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("for this run.")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /change the protocol's range/ }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Review its peaks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review reference peaks" }));
     expect(props.onShowPosition).toHaveBeenCalledWith("w-ref");
   });
 
@@ -213,7 +213,7 @@ describe("DeltaTmNeedsCard", () => {
     renderCard({ kind: "mark-reference", canRelabel: true });
     expect(
       screen.getByText(
-        "Which position is the protein with no compound (e.g. DMSO or vehicle only)?",
+        "Which position contains protein without compound (for example, with DMSO or vehicle only)?",
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
@@ -239,7 +239,7 @@ describe("DeltaTmNeedsCard", () => {
     renderCard({ kind: "mark-reference", canRelabel: false });
     expect(
       screen.getByText(
-        "Labels change only while a run is in draft or in progress. To mark a reference, reject the run and rework it.",
+        "You can change labels only while the run is in draft or in progress. Reject and rework this run to mark a reference.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark as reference" })).not.toBeInTheDocument();
@@ -254,9 +254,9 @@ describe("DeltaTmNeedsCard", () => {
     });
     expect(screen.getByText("MadR also has a transition at 36.6 °C.")).toBeInTheDocument();
     // ΔTm is there already: this row is an offer, not something missing.
-    expect(screen.queryByText("ΔTm needs one more answer")).not.toBeInTheDocument();
-    expect(screen.getByText("One more transition")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Name it" }));
+    expect(screen.queryByText("One more step for ΔTm")).not.toBeInTheDocument();
+    expect(screen.getByText("Another reference transition")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Name transition" }));
     expect(props.onNamePeaks).toHaveBeenCalledTimes(1);
   });
 
@@ -267,17 +267,17 @@ describe("DeltaTmNeedsCard", () => {
       label: "330 nm",
       present: true,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Show it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show signal" }));
     expect(props.onShowSignal).toHaveBeenCalledWith("f330");
     // Nothing is missing: the heading says where ΔTm is, not that an answer is needed.
-    expect(screen.getByText("ΔTm is on another signal")).toBeInTheDocument();
-    expect(screen.queryByText("ΔTm needs one more answer")).not.toBeInTheDocument();
+    expect(screen.getByText("ΔTm uses another signal")).toBeInTheDocument();
+    expect(screen.queryByText("One more step for ΔTm")).not.toBeInTheDocument();
   });
 
   it("shows the question without answers to a viewer", () => {
     renderCard(pick("protocol"), { canEdit: false });
-    expect(screen.getByText(/Which one is ΔTm about\?/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "71.3 °C" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Which transition should ΔTm use\?/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use 71.3 °C" })).not.toBeInTheDocument();
   });
 
   describe("the pick is the review", () => {
@@ -295,7 +295,7 @@ describe("DeltaTmNeedsCard", () => {
       });
       calls.change.mockImplementation((_range, opts) => opts?.onSuccess?.());
       renderCard(pick("protocol"));
-      fireEvent.click(screen.getByRole("button", { name: "71.3 °C" }));
+      fireEvent.click(screen.getByRole("button", { name: "Use 71.3 °C" }));
       await waitFor(() => expect(calls.review).toHaveBeenCalledTimes(1));
       expect(calls.review.mock.calls[0][0]).toEqual(checked("s2", 5, 71.3));
     });
@@ -311,7 +311,7 @@ describe("DeltaTmNeedsCard", () => {
 
     it("Ignore marks a leftover transition checked, leaving it out of every range", () => {
       renderCard({ kind: "name-leftover", reference: "MadR", stepId: "s1", value: 36.6 });
-      fireEvent.click(screen.getByRole("button", { name: "Ignore" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ignore transition" }));
       expect(calls.review.mock.calls[0][0]).toEqual(checked("s1", 3, 36.6));
     });
   });

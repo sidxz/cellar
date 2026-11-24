@@ -1211,7 +1211,7 @@ describe("the peaks found in a position's traces", () => {
           well_id: "w3",
           channel_key: "a",
           value: 72.71,
-          reason: "Step seen on Signal B",
+          reason: "Peak observed on Signal B",
           assigned_window: "Main",
         },
       });

@@ -93,18 +93,20 @@ class ProtocolFormTransition:
         object.__setattr__(self, "window", self.window.strip())
         object.__setattr__(self, "measures", tuple(self.measures))
         if not self.window or len(self.window) > 60:
-            raise ValidationError("A transition needs a name of at most 60 characters")
+            raise ValidationError("Enter a transition name of 60 characters or fewer.")
         if not self.channel_key.strip():
-            raise ValidationError(f"Transition '{self.window}' needs a signal")
+            raise ValidationError(f"Choose a signal for transition '{self.window}'.")
         if not (math.isfinite(self.low) and math.isfinite(self.high)) or self.low >= self.high:
-            raise ValidationError(f"Transition '{self.window}': low must be below high")
+            raise ValidationError(
+                f"For transition '{self.window}', enter a minimum temperature below the maximum."
+            )
         if (
             not self.measures
             or len(set(self.measures)) != len(self.measures)
             or not set(self.measures) <= _TEMPLATE_MEASURES
         ):
             raise ValidationError(
-                f"Transition '{self.window}' reports Tm, ΔTm or both, each at most once"
+                f"For transition '{self.window}', choose Tm, ΔTm or both. Choose each only once."
             )
 
     @classmethod
@@ -161,7 +163,7 @@ def _require_something(
     readouts: list[ProtocolFormReadout], transitions: list[ProtocolFormTransition]
 ) -> None:
     if not readouts and not transitions:
-        raise ValidationError("at least one readout or transition template is required")
+        raise ValidationError("Add at least one readout or transition to the protocol form.")
 
 
 # ---------------------------------------------------------------------------

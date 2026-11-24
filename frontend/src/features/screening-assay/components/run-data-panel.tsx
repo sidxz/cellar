@@ -402,8 +402,8 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
                 {tracedWithoutBatch > 0 && (
                   <p className="mb-2 text-sm text-muted-foreground">
                     {tracedWithoutBatch === 1
-                      ? "1 position has no batch, so it has no row here. Its values are on Traces."
-                      : `${tracedWithoutBatch} positions have no batch, so they have no row here. Their values are on Traces.`}
+                      ? "This table omits 1 position without a batch. See its values on Traces."
+                      : `This table omits ${tracedWithoutBatch} positions without a batch. See their values on Traces.`}
                   </p>
                 )}
                 <ReadoutDataTable runId={run.id} protocolId={run.protocol_id} />

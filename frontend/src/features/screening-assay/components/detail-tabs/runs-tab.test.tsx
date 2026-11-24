@@ -139,7 +139,7 @@ describe("RunsTab Compare curves", () => {
         ];
       };
       expect(value("reference-tm:Unfolding")).toEqual(["Reference Tm (°C)", "57.3"]);
-      expect(value("control-delta-tm:Unfolding")).toEqual(["Control ΔTm (°C)", "+5.7"]);
+      expect(value("control-delta-tm:Unfolding")).toEqual(["Positive control ΔTm (°C)", "+5.7"]);
     } finally {
       listed.runs = runs;
     }

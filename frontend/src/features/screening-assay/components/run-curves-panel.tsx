@@ -559,7 +559,7 @@ export function RunCurvesPanel({
                             well_id: lookedAt,
                             channel_key: lead.channel_key,
                             value: h.value,
-                            reason: `Step seen on ${h.label}`,
+                            reason: `Peak observed on ${h.label}`,
                             assigned_window: lead.window,
                           },
                           { onSuccess: (r) => r.compute_warning && showWarning(r.compute_warning) },

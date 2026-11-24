@@ -276,7 +276,7 @@ export function MeltResultsPanel({
             {onNamePeaks && (
               <Button type="button" size="sm" variant="outline" onClick={onNamePeaks}>
                 <Settings2 className="size-4" />
-                Transitions
+                Name transitions
               </Button>
             )}
             {onEditLabelling && (
@@ -289,7 +289,7 @@ export function MeltResultsPanel({
                 onClick={onEditLabelling}
               >
                 <Tags className="size-4" />
-                Labels
+                Edit labels
               </Button>
             )}
             {exportAction}
