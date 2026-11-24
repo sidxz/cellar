@@ -455,8 +455,11 @@ export function RunCurvesPanel({
     comparisonControls.set(key, [...(comparisonControls.get(key) ?? []), row]);
   }
   const ordered = orderRows(thermalRows, activeWindows);
+  // What needs a person: positions whose peaks do not give one Tm (several, or none).
   const reviewQueue = [...ordered.pinned, ...ordered.body].filter((r) =>
-    activeWindows.some((w) => r.cells[w]?.review === "provisional"),
+    activeWindows.some(
+      (w) => r.cells[w]?.status === "several_steps" || r.cells[w]?.status === "no_step",
+    ),
   );
   const focusedResult =
     thermalRows.find((r) => r.wellId === selection.anchor && selection.selected.has(r.wellId)) ??
@@ -555,7 +558,6 @@ export function RunCurvesPanel({
           )
         }
         onReload={melting.refetch}
-        compactActions={thermalWorkspace}
         headerAction={
           thermalWorkspace && (
             <Button
@@ -574,7 +576,7 @@ export function RunCurvesPanel({
                 );
               }}
             >
-              Next unreviewed
+              Next to look at
             </Button>
           )
         }

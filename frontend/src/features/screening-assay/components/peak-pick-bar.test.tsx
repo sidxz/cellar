@@ -70,7 +70,7 @@ const buttons = () =>
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("PeakPickBar", () => {
-  it("a picked peak shows its facts, Use as Tm per transition, and Mark reviewed, Exclude, Move", () => {
+  it("a picked peak shows its facts, Use as Tm per transition, Exclude and Move, then Looks right", () => {
     const on = show();
     // An unreviewed peak has no status word: the facts end on where it came from.
     expect(screen.getByText("Capillary 7 · peak at 48.1 °C · From instrument")).toBeInTheDocument();
@@ -79,9 +79,9 @@ describe("PeakPickBar", () => {
       "Clear the pick",
       "Use as Tm (Main)",
       "Use as Tm (Low)",
-      "Mark reviewed",
       "Exclude",
       "Move",
+      "Looks right",
     ]);
     expect(screen.getByRole("button", { name: "Use as Tm (Main)" })).not.toHaveAttribute(
       "aria-current",
@@ -89,7 +89,7 @@ describe("PeakPickBar", () => {
     press("Use as Tm (Main)");
     expect(on.onAssign).toHaveBeenLastCalledWith("Main");
     for (const [name, fn] of [
-      ["Mark reviewed", on.onAccept],
+      ["Looks right", on.onAccept],
       ["Exclude", on.onReject],
       ["Move", on.onMove],
       ["Clear the pick", on.onClear],
@@ -100,10 +100,10 @@ describe("PeakPickBar", () => {
     expect(on.onAdd).not.toHaveBeenCalled();
   });
 
-  it("says which transition a peak set by hand has, offers to undo it, and no Mark reviewed once reviewed", () => {
+  it("says which transition a peak set by hand has, offers to undo it, and no Looks right once checked", () => {
     const on = show({ step: { ...PEAK, status: "accepted", assigned_window: "Main" } });
     expect(screen.getByRole("region", { name: "Peak picked" })).toHaveTextContent(
-      "Capillary 7 · peak at 48.1 °C · From instrument · Reviewed · used as Tm (Main)",
+      "Capillary 7 · peak at 48.1 °C · From instrument · Checked · used as Tm (Main)",
     );
     expect(screen.getByRole("button", { name: "Use as Tm (Main)" })).toHaveAttribute(
       "aria-current",
@@ -111,7 +111,7 @@ describe("PeakPickBar", () => {
     );
     press("By temperature range");
     expect(on.onAssign).toHaveBeenLastCalledWith(null);
-    expect(screen.queryByRole("button", { name: "Mark reviewed" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Looks right" })).toBeNull();
   });
 
   it("a transition set by hand under a name that is none on the signal counts as none", () => {
@@ -128,7 +128,7 @@ describe("PeakPickBar", () => {
 
   it("where using the peak as Tm would change nothing, it is not offered", () => {
     show({ windows: [WINDOWS[0]], useAsTm: false });
-    expect(buttons()).toEqual(["Clear the pick", "Mark reviewed", "Exclude", "Move"]);
+    expect(buttons()).toEqual(["Clear the pick", "Exclude", "Move", "Looks right"]);
   });
 
   it("while moving, shows Move pressed", () => {
@@ -167,7 +167,7 @@ describe("PeakPickBar", () => {
 
   it("without transitions on the signal, offers only the actions that need none", () => {
     show({ windows: [], useAsTm: false });
-    expect(buttons()).toEqual(["Clear the pick", "Mark reviewed", "Exclude", "Move"]);
+    expect(buttons()).toEqual(["Clear the pick", "Exclude", "Move", "Looks right"]);
   });
 
   it.each([

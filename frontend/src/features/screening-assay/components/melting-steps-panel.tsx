@@ -3,12 +3,6 @@
 import { MemberName } from "@/shared/components/entity-name";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/shared/components/ui/dropdown-menu";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
 import {
@@ -41,7 +35,7 @@ type Range = { window: string; low: number; high: number };
 /** An unreviewed peak has no status word: its chip reads only where it came from. */
 const STATUS_LABELS: Record<MeltingStep["status"], string | null> = {
   unreviewed: null,
-  accepted: "Reviewed",
+  accepted: "Checked",
   rejected: "Excluded",
 };
 
@@ -59,7 +53,7 @@ const BY_TEMPERATURE = "__by_temperature__";
 
 const baseline = (s: MeltingStep) => s.instrument_value ?? s.value;
 
-/** `From instrument · Reviewed`; `Placed by hand` while unreviewed. */
+/** `From instrument · Checked`; `Placed by hand` while unchecked. */
 export function peakKind(s: MeltingStep): string {
   const source = s.source === "manual" ? "Placed by hand" : "From instrument";
   return [source, STATUS_LABELS[s.status]].filter(Boolean).join(" · ");
@@ -118,10 +112,11 @@ function entered(step: MeltingStep, parsed: number): number {
 /** A form's title; `peak` reads "the peak at 68.4 °C on Capillary 8". */
 const FORM_TITLES = {
   reject: (peak: string) => `Exclude ${peak}`,
-  correct: (peak: string) => `Edit the temperature of ${peak}`,
+  correct: (peak: string) => `Move ${peak}`,
   assign: (peak: string) => `Use ${peak} as Tm`,
-  accepted: (peak: string) => `Mark ${peak} reviewed`,
-  unreviewed: (peak: string) => `Unmark ${peak}`,
+  accepted: (peak: string) => `Mark ${peak} checked`,
+  // Reached only from an excluded peak: a checked one is unmarked without a form.
+  unreviewed: (peak: string) => `Restore ${peak}`,
 } as const;
 
 function fmt(v: number): string {
@@ -171,7 +166,6 @@ export interface MeltingStepsPanelProps {
   /** Directly under the list of peaks. */
   underList?: ReactNode;
   onReload: () => Promise<unknown>;
-  compactActions?: boolean;
   headerAction?: ReactNode;
 }
 
@@ -195,7 +189,6 @@ export function MeltingStepsPanel({
   onAdded,
   underList,
   onReload,
-  compactActions = false,
   headerAction,
 }: MeltingStepsPanelProps) {
   const canEdit = useCanEdit();
@@ -478,7 +471,6 @@ export function MeltingStepsPanel({
                     className="no-underline"
                   >
                     {peakKind(s)}
-                    {compactActions && s.status === "unreviewed" ? " · Unreviewed" : ""}
                   </Badge>
                   {s.instrument_value !== null && s.instrument_value !== s.value && (
                     <span className="text-xs text-muted-foreground">{`was ${fmt(s.instrument_value)}`}</span>
@@ -506,150 +498,95 @@ export function MeltingStepsPanel({
                     ))}
                   {editable && (
                     <span className="ml-auto flex flex-wrap gap-x-1 no-underline">
-                      {compactActions ? (
-                        <>
-                          {pickThis ? (
-                            // Several peaks and none chosen: choosing is the action needed.
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                lead && windows.length === 1
-                                  ? sendAssignment(s, lead.window)
-                                  : openAssign(s)
-                              }
-                            >
-                              Use as Tm
-                            </Button>
-                          ) : (
-                            s.status === "unreviewed" && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => setStatus(s, "accepted")}
-                              >
-                                Mark reviewed
-                              </Button>
-                            )
-                          )}
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={busy}
-                                aria-label={`Actions for peak at ${fmt(s.value)} ${unit}`}
-                              >
-                                More
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {s.status !== "accepted" &&
-                                (s.status !== "unreviewed" || pickThis) && (
-                                  <DropdownMenuItem onSelect={() => setStatus(s, "accepted")}>
-                                    Mark reviewed
-                                  </DropdownMenuItem>
-                                )}
-                              {s.status !== "unreviewed" && (
-                                <DropdownMenuItem onSelect={() => setStatus(s, "unreviewed")}>
-                                  Unmark
-                                </DropdownMenuItem>
-                              )}
-                              {!rejected && (
-                                <DropdownMenuItem
-                                  onSelect={() =>
-                                    open({ kind: "reject", step: s, reason: s.reason ?? "" }, "")
-                                  }
-                                >
-                                  Exclude peak
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuItem
-                                onSelect={() =>
-                                  open(
-                                    { kind: "correct", step: s, reason: s.reason ?? "" },
-                                    stepInput(s.value),
-                                  )
-                                }
-                              >
-                                Edit temperature
-                              </DropdownMenuItem>
-                              {!pickThis && canUseAsTm(s, analysis, channel, windows) && (
-                                <DropdownMenuItem onSelect={() => openAssign(s)}>
-                                  Use as Tm
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </>
+                      {/* What fixes a wrong peak first, in plain sight; the record last. */}
+                      {pickThis ? (
+                        // Several peaks and none chosen: choosing is the action needed.
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            lead && windows.length === 1
+                              ? sendAssignment(s, lead.window)
+                              : openAssign(s)
+                          }
+                        >
+                          Use as Tm
+                        </Button>
                       ) : (
-                        <>
-                          {s.status !== "accepted" && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => setStatus(s, "accepted")}
-                            >
-                              Mark reviewed
-                            </Button>
-                          )}
-                          {s.status !== "unreviewed" && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => setStatus(s, "unreviewed")}
-                            >
-                              Unmark
-                            </Button>
-                          )}
-                          {!rejected && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                open({ kind: "reject", step: s, reason: s.reason ?? "" }, "")
-                              }
-                            >
-                              Exclude
-                            </Button>
-                          )}
+                        canUseAsTm(s, analysis, channel, windows) && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
                             disabled={busy}
-                            onClick={() =>
-                              open(
-                                { kind: "correct", step: s, reason: s.reason ?? "" },
-                                stepInput(s.value),
-                              )
-                            }
+                            onClick={() => openAssign(s)}
                           >
-                            Edit temperature
+                            Use as Tm
                           </Button>
-                          {canUseAsTm(s, analysis, channel, windows) && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => openAssign(s)}
-                            >
-                              Use as Tm
-                            </Button>
-                          )}
-                        </>
+                        )
+                      )}
+                      {rejected ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setStatus(s, "unreviewed")}
+                        >
+                          Restore
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            open({ kind: "reject", step: s, reason: s.reason ?? "" }, "")
+                          }
+                        >
+                          Exclude
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          open(
+                            { kind: "correct", step: s, reason: s.reason ?? "" },
+                            stepInput(s.value),
+                          )
+                        }
+                      >
+                        Move
+                      </Button>
+                      {s.status === "unreviewed" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-muted-foreground"
+                          disabled={busy}
+                          onClick={() => setStatus(s, "accepted")}
+                        >
+                          Looks right
+                        </Button>
+                      )}
+                      {s.status === "accepted" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-muted-foreground"
+                          disabled={busy}
+                          onClick={() => setStatus(s, "unreviewed")}
+                        >
+                          Unmark
+                        </Button>
                       )}
                     </span>
                   )}

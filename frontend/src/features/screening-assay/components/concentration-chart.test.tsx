@@ -79,10 +79,10 @@ describe("ConcentrationChart", () => {
     expect(last().data[0].marker.line.width).toEqual([0, 2, 2, 0]);
   });
 
-  it("marks only the reviewed (non-provisional) points as reviewed on hover", () => {
+  it("marks only the checked (non-provisional) points as checked on hover", () => {
     show();
     const hover: string[] = last().data[0].hovertemplate;
-    expect(hover.map((t) => t.includes("Reviewed"))).toEqual([true, false, true, true]);
+    expect(hover.map((t) => t.includes("Checked"))).toEqual([true, false, true, true]);
   });
 
   it("joins means in dose order with a tick where a dose repeats", () => {

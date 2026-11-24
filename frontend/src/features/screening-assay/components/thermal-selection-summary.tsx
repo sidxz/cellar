@@ -43,9 +43,9 @@ export function ThermalSelectionSummary({
         const cell = row.cells[name];
         const review =
           cell?.review === "provisional"
-            ? "Unreviewed"
+            ? null
             : cell?.review === "reviewed"
-              ? "Reviewed"
+              ? "Checked"
               : cell?.status === "several_steps"
                 ? "Several peaks"
                 : cell?.status === "no_step"

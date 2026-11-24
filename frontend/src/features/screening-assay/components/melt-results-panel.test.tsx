@@ -295,10 +295,10 @@ describe("MeltResultsPanel", () => {
     expect(within(row("s3")).getByText("−1.0")).toBeInTheDocument();
     // A peak nobody has reviewed (s3's) gives its value with no word about review.
     expect(status("s3")).toBe("");
-    expect(status("s1")).toBe("Reviewed");
+    expect(status("s1")).toBe("Checked");
     expect(status("s4")).toBe("No peak");
     // The peak that gave the reference its Tm in the shown window is accepted.
-    expect(status("r1")).toBe("Reference · Reviewed");
+    expect(status("r1")).toBe("Reference · Checked");
     expect(within(row("r1")).getByText("—")).toBeInTheDocument();
     // Identity: registered links to the compound with the batch suffix; unregistered
     // reads plain, the tag in its title.

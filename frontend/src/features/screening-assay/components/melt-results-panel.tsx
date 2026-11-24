@@ -231,12 +231,8 @@ export function MeltResultsPanel({
   );
 
   if (thermal) {
-    const samplesUnreviewed = rows.filter((r) =>
-      matchesFilter(r, windowNames, "unreviewed", hits),
-    ).length;
     const filters: { value: ResultFilter; label: string; count: number }[] = [
       { value: null, label: "All", count: sampleCount },
-      { value: "unreviewed", label: "Unreviewed", count: samplesUnreviewed },
       { value: "needs_review", label: "Peak issues", count: summary?.needsReview ?? 0 },
       ...(applicable.length
         ? [
@@ -310,7 +306,6 @@ export function MeltResultsPanel({
           rows={rows}
           windowNames={windowNames}
           summaries={each}
-          unreviewed={samplesUnreviewed}
           issues={summary?.needsReview ?? 0}
           filter={activeFilter}
           onFilterChange={setFilter}

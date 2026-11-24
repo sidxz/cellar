@@ -33,7 +33,7 @@ describe("AcceptAllPeaks", () => {
   it("shows the count on the button and sends every unreviewed peak in one request", async () => {
     customInstance.mockResolvedValue({ steps: [], skipped: 0, compute_warning: null });
     show(analysis(["unreviewed", "accepted", "unreviewed"]));
-    fireEvent.click(screen.getByRole("button", { name: "Mark 2 peaks reviewed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark 2 peaks as checked" }));
     await waitFor(() => expect(customInstance).toHaveBeenCalledTimes(1));
     expect(customInstance).toHaveBeenCalledWith({
       url: "/api/v1/runs/r1/melting-steps/accept",
@@ -54,7 +54,7 @@ describe("AcceptAllPeaks", () => {
 
   it("is disabled, with the reason as its title, on a run that refuses peak edits", () => {
     show(analysis(["unreviewed"], "Peaks cannot be changed on an approved run"));
-    const button = screen.getByRole("button", { name: "Mark 1 peak reviewed" });
+    const button = screen.getByRole("button", { name: "Mark 1 peak as checked" });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("title", "Peaks cannot be changed on an approved run");
   });
@@ -62,7 +62,7 @@ describe("AcceptAllPeaks", () => {
   it("shows the server's reason when the request fails", async () => {
     customInstance.mockRejectedValueOnce(new Error("API error: 409 — A peak changed. Reload."));
     show(analysis(["unreviewed"]));
-    fireEvent.click(screen.getByRole("button", { name: "Mark 1 peak reviewed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark 1 peak as checked" }));
     expect(await screen.findByText("A peak changed. Reload.")).toBeInTheDocument();
   });
 });

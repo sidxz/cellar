@@ -112,11 +112,6 @@ export function PeakPickBar({
           {/* Undoes a choice made by hand. */}
           {useAsTm && assigned !== null && choice("By temperature range", () => onAssign(null))}
           <span className="ml-auto flex gap-x-1">
-            {step.status !== "accepted" && (
-              <Button type="button" size="xs" variant="ghost" onClick={onAccept}>
-                Mark reviewed
-              </Button>
-            )}
             <Button type="button" size="xs" variant="ghost" onClick={onReject}>
               Exclude
             </Button>
@@ -129,6 +124,17 @@ export function PeakPickBar({
             >
               Move
             </Button>
+            {step.status === "unreviewed" && (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="text-muted-foreground"
+                onClick={onAccept}
+              >
+                Looks right
+              </Button>
+            )}
           </span>
         </div>
       ) : (

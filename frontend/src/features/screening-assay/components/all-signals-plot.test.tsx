@@ -413,7 +413,7 @@ describe("All signals view", () => {
       summary: screen.getByRole("region", { name: "Thermal analysis summary" }).textContent,
       sample: screen.getByLabelText("Selected sample").textContent,
       table: screen.getAllByRole("table")[0].textContent,
-      peaks: screen.getByRole("button", { name: "Next unreviewed" }).closest("section")
+      peaks: screen.getByRole("button", { name: "Next to look at" }).closest("section")
         ?.textContent,
     });
     const before = read();

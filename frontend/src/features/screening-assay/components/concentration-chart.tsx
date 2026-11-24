@@ -64,7 +64,7 @@ export function ConcentrationChart({
             // A template per point: only a reviewed one says so.
             hovertemplate: points.map(
               (p) =>
-                `%{x} ${doseUnit}: %{y:.1f} °C${p.provisional ? "" : " · Reviewed"}<extra></extra>`,
+                `%{x} ${doseUnit}: %{y:.1f} °C${p.provisional ? "" : " · Checked"}<extra></extra>`,
             ),
           },
           {
