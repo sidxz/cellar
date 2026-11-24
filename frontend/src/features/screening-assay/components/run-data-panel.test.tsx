@@ -257,6 +257,39 @@ describe("RunDataPanel holder awareness", () => {
     );
   });
 
+  it("says on Readouts how many traced positions have no batch, and where their values are", () => {
+    state.protocol = { readout_definitions: [{ data_type: "numeric" }] };
+    const well = (id: string, well_type: string, batch_id: string | null) => ({
+      well_id: id,
+      well_type,
+      batch_id,
+    });
+    state.plateMap = {
+      ...plateMap("cassette", true),
+      plates: [
+        {
+          plate_id: "pl1",
+          plate_number: 1,
+          holder_kind: "cassette",
+          wells: [
+            well("w1", "reference", null),
+            well("w2", "blank", null),
+            well("w3", "sample", null),
+            well("w4", "positive_control", null),
+            well("w5", "sample", "b1"),
+          ],
+        },
+      ],
+    };
+    render(<RunDataPanel run={run} />);
+    selectTab("Readouts");
+    expect(
+      screen.getByText(
+        "2 positions have no batch, so they have no row here. Their values are on Traces.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("keeps Plates and no Traces view for a plate run without curves", () => {
     render(<RunDataPanel run={run} />);
     expect(screen.getByRole("tab", { name: "Plates" })).toBeInTheDocument();

@@ -40,7 +40,6 @@ export interface WindowCell {
   tm: number | null;
   deltaTm: number | null;
   status: CellStatus;
-  differs: boolean;
   /** The review of the peak that gave the Tm; null without one. */
   review: "reviewed" | "provisional" | null;
   /** How the server named the Tm, and the peak that gave it. */
@@ -161,7 +160,6 @@ export function resultRows(
   windows: readonly MeltWindow[],
   positions: readonly CurvePosition[],
   steps: readonly MeltingStep[],
-  checks: readonly StepCheck[],
   outside: readonly string[],
 ): ResultRow[] {
   const outsideIds = new Set(outside);
@@ -171,15 +169,11 @@ export function resultRows(
     for (const w of windows) {
       const r = w.positions.find((x) => x.well_id === p.well_id);
       if (!r) continue;
-      const differs = checks.some(
-        (c) => c.channel_key === w.channel_key && c.differs.includes(p.well_id),
-      );
       const counting = namedStep(r, steps);
       cells[w.window] = {
         tm: r.tm ?? null,
         deltaTm: r.delta_tm ?? null,
         status: cellStatus(p.well_type === "reference", r.flags, counting),
-        differs,
         review: counting ? (counting.status === "unreviewed" ? "provisional" : "reviewed") : null,
         namedBy: r.named_by ?? null,
         stepId: r.step_id ?? null,

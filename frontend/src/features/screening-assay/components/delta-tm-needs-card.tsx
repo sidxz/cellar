@@ -14,7 +14,7 @@ import { useId, useState } from "react";
 import { useAssignMeltingStep, useReviewMeltingStep } from "../hooks/use-melting-analysis";
 import { useRelabelPositions } from "../hooks/use-relabel-positions";
 import type { DeltaTmNeed, PeakAnswer } from "../lib/delta-tm-needs";
-import { withReference } from "../lib/instrument-labelling";
+import { suggestReference, withReference } from "../lib/instrument-labelling";
 import { buildPositionEdits, rowsFromPositions } from "../lib/position-edits";
 import type { MeltingAnalysis, MeltingStep, RunCurves } from "../types";
 import { TransitionRangeConfirm, useTransitionRangeChange } from "./transition-range-confirm";
@@ -22,6 +22,12 @@ import { TransitionRangeConfirm, useTransitionRangeChange } from "./transition-r
 type Position = RunCurves["positions"][number];
 
 const fmt = (v: number) => `${Number(v.toFixed(1))}`;
+
+/** Where the card is not asking for anything missing, its heading says so. */
+const HEADINGS: Partial<Record<DeltaTmNeed["kind"], string>> = {
+  "name-leftover": "One more transition",
+  "other-signal": "ΔTm is on another signal",
+};
 
 export interface DeltaTmNeedsCardProps {
   need: DeltaTmNeed;
@@ -44,11 +50,7 @@ export function DeltaTmNeedsCard(props: DeltaTmNeedsCardProps) {
     >
       <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
       <div className="grid flex-1 gap-2">
-        <p className="font-medium">
-          {props.need.kind === "name-leftover"
-            ? "One more transition"
-            : "ΔTm needs one more answer"}
-        </p>
+        <p className="font-medium">{HEADINGS[props.need.kind] ?? "ΔTm needs one more answer"}</p>
         <NeedBody {...props} />
       </div>
     </section>
@@ -270,7 +272,10 @@ function MarkReference({
 }) {
   const id = useId();
   const relabel = useRelabelPositions(run.id);
-  const [chosen, setChosen] = useState<string>("");
+  // A position labelled like a reference starts chosen; it is marked only on the click below.
+  const [chosen, setChosen] = useState<string>(
+    () => suggestReference(positions.map((p) => ({ key: p.well_id, label: p.label }))) ?? "",
+  );
   const mark = () => {
     const rows = withReference(rowsFromPositions(positions), chosen);
     relabel.mutate(
@@ -280,7 +285,9 @@ function MarkReference({
   };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <label htmlFor={id}>Which position is the protein alone?</label>
+      <label htmlFor={id}>
+        Which position is the protein with no compound (e.g. DMSO or vehicle only)?
+      </label>
       {canEdit && (
         <>
           <Select value={chosen} onValueChange={setChosen}>

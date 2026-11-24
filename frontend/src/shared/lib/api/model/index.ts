@@ -289,6 +289,7 @@ export * from './decompositionRowViewActivitySnapshot';
 export * from './decompositionRowViewRgroups';
 export * from './decompositionRunResponse';
 export * from './deliverRequest';
+export * from './deltaTmSummaryResponse';
 export * from './depictRequest';
 export * from './depictResponse';
 export * from './depictResponseImages';

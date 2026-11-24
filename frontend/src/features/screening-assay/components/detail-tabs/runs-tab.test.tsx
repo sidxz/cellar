@@ -25,8 +25,9 @@ const runs = [
   { id: "r2", run_date: "2026-11-04", operator: "u1", status: "draft" },
   { id: "r3", run_date: "2026-11-03", operator: "u1", status: "approved" },
 ] as unknown as Run[];
+const listed = { runs };
 vi.mock("../../hooks/use-runs", () => ({
-  useRunsByProtocol: () => ({ data: runs, isLoading: false }),
+  useRunsByProtocol: () => ({ data: listed.runs, isLoading: false }),
 }));
 
 const positionCalls: unknown[][] = [];
@@ -114,6 +115,35 @@ describe("RunsTab Compare curves", () => {
     (gridProps.at(-1)?.columnDefs as (ColDef<Run> | ColGroupDef<Run>)[]).flatMap((column) =>
       "children" in column ? (column.children as ColDef<Run>[]) : [column],
     );
+
+  it("shows a thermal run's reference Tm and control ΔTm in place of Plates and Z′", () => {
+    const thermal = {
+      id: "t1",
+      run_date: "2026-11-02",
+      operator: "u1",
+      status: "completed",
+      delta_tm_summaries: [{ window: "Unfolding", reference_tm: 57.25, control_delta_tm: 5.71 }],
+    } as unknown as Run;
+    listed.runs = [thermal];
+    try {
+      render(<RunsTab protocol={protocol(true)} protocolId="p1" onCompareCurves={vi.fn()} />);
+      const cols = columns();
+      expect(cols.some((c) => c.field === "plate_count" || c.field === "qc_metrics")).toBe(false);
+      const value = (id: string) => {
+        const col = cols.find((c) => c.colId === id) as ColDef<Run>;
+        const getter = col.valueGetter as (p: { data: Run }) => unknown;
+        const v = getter({ data: thermal });
+        return [
+          col.headerName,
+          (col.valueFormatter as (p: { value: unknown }) => string)({ value: v }),
+        ];
+      };
+      expect(value("reference-tm:Unfolding")).toEqual(["Reference Tm (°C)", "57.3"]);
+      expect(value("control-delta-tm:Unfolding")).toEqual(["Control ΔTm (°C)", "+5.7"]);
+    } finally {
+      listed.runs = runs;
+    }
+  });
 
   it("defaults to core run facts and full notes, with no Lab column", () => {
     render(<RunsTab protocol={protocol(false)} protocolId="p1" onCompareCurves={vi.fn()} />);

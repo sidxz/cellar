@@ -430,16 +430,13 @@ describe("MeltResultsPanel", () => {
     ]);
   });
 
-  it("an unreviewed value still warns that its peaks differ from the reference's", () => {
+  it("a peak count unlike the reference's is not marked in the grid (it is in the peaks list)", () => {
     const data = {
       ...analysis,
       step_checks: [{ channel_key: "a", differs: ["s3"], references_differ: false }],
     } as unknown as MeltingAnalysis;
     render(<Harness data={data} />);
-    expect(status("s3")).toBe("");
-    expect(
-      within(row("s3")).getByRole("img", { name: "Different number of peaks than the reference" }),
-    ).toBeInTheDocument();
+    expect(within(row("s3")).queryByRole("img")).toBeNull();
   });
 
   it("the search box finds a sample by label, position or batch", () => {

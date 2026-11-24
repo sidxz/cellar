@@ -53,21 +53,60 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderWizardHook() {
+function renderWizardHook(runDate = "2026-11-24") {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
   const onOpenChange = vi.fn();
-  const hook = renderHook(() => useInstrumentImportWizard({ runId: "run-1", onOpenChange }), {
-    wrapper,
-  });
+  const hook = renderHook(
+    () => useInstrumentImportWizard({ runId: "run-1", runDate, onOpenChange }),
+    {
+      wrapper,
+    },
+  );
   return { ...hook, onOpenChange };
 }
 
 const file = new File(["bytes"], "export.bin");
 
 describe("useInstrumentImportWizard", () => {
+  it("dates the run by the file after the import, when the file says another day", async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/preview-instrument-file"))
+        return json({ ...preview, recorded_on: "2026-11-02" });
+      if (init?.method === "PATCH") return json({ id: "run-1", run_date: "2026-11-02" });
+      return json(result, 201);
+    });
+    const { result: hook } = renderWizardHook();
+    act(() => hook.current.handleFile(file));
+    await waitFor(() => expect(hook.current.fileDate).toBe("2026-11-02"));
+    expect(hook.current.useFileDate).toBe(true);
+
+    act(() => hook.current.handleImport());
+    await waitFor(() => expect(hook.current.result).toEqual(result));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const [url, init] = fetchMock.mock.calls[2];
+    expect(url).toMatch(/\/api\/v1\/runs\/run-1$/);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body as string)).toEqual({ run_date: "2026-11-02" });
+  });
+
+  it("keeps the run's date when the scientist unticks the file's", async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/preview-instrument-file")
+        ? json({ ...preview, recorded_on: "2026-11-02" })
+        : json(result, 201),
+    );
+    const { result: hook } = renderWizardHook();
+    act(() => hook.current.handleFile(file));
+    await waitFor(() => expect(hook.current.fileDate).toBe("2026-11-02"));
+    act(() => hook.current.setUseFileDate(false));
+    act(() => hook.current.handleImport());
+    await waitFor(() => expect(hook.current.result).toEqual(result));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("previews the chosen file, takes an edit and imports it", async () => {
     fetchMock.mockImplementation(async (url: string) =>
       url.endsWith("/preview-instrument-file") ? json(preview) : json(result, 201),

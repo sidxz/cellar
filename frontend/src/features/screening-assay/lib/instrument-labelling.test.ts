@@ -5,6 +5,7 @@ import {
   buildLabelling,
   canImportInstrumentFile,
   draftFromPreview,
+  fileDateOffer,
   instrumentFileRefusal,
   isMeltPreview,
   labellingProblem,
@@ -13,6 +14,8 @@ import {
   selectableReadouts,
   seriesKey,
   setRoleForPositions,
+  suggestReference,
+  unlabelledUsed,
   withReference,
 } from "./instrument-labelling";
 
@@ -185,6 +188,29 @@ describe("instrument labelling", () => {
     });
   });
 
+  it("leaves the reference and blanks out of the positions without a batch", () => {
+    const roles = setRoleForPositions(
+      setRoleForPositions(draft, new Set([draft.positions[1].key]), "reference"),
+      new Set([draft.positions[2].key]),
+      "blank",
+    );
+    expect(labellingSummary(roles, preview).withoutBatch).toBe(0);
+    const control = setRoleForPositions(
+      draft,
+      new Set([draft.positions[1].key]),
+      "positive_control",
+    );
+    expect(labellingSummary(control, preview).withoutBatch).toBe(2);
+  });
+
+  it("finds used positions the file gave no label, until they are marked unused", () => {
+    expect(unlabelledUsed(draft.positions)).toEqual([draft.positions[2].key]);
+    expect(unlabelledUsed(withPosition(2, { used: false }).positions)).toEqual([]);
+    expect(unlabelledUsed(withPosition(2, { label: "  " }).positions)).toEqual([
+      draft.positions[2].key,
+    ]);
+  });
+
   it("allows import only on unlocked draft or in-progress runs", () => {
     expect(canImportInstrumentFile({ is_locked: false, status: "draft" })).toBe(true);
     expect(canImportInstrumentFile({ is_locked: false, status: "in_progress" })).toBe(true);
@@ -213,6 +239,33 @@ describe("withReference", () => {
       i === 1 ? { ...r, wellType: "positive_control" as const } : r,
     );
     expect(withReference(control, rows[0].key)[1].wellType).toBe("positive_control");
+  });
+});
+
+describe("suggestReference", () => {
+  const rows = (...labels: string[]) => labels.map((label, i) => ({ key: `k${i}`, label }));
+
+  it("suggests the first position whose label reads like a reference", () => {
+    expect(suggestReference(rows("ABC-1", "DMSO", "dmso 2"))).toBe("k1");
+    expect(suggestReference(rows("Vehicle only", "ABC-1"))).toBe("k0");
+    expect(suggestReference(rows("ABC-1", "MadR apo"))).toBe("k1");
+    expect(suggestReference(rows("protein alone"))).toBe("k0");
+  });
+
+  it("suggests nothing when no label reads like one", () => {
+    expect(suggestReference(rows("ABC-1", "Buffer", "Apomorphine"))).toBeUndefined();
+  });
+});
+
+describe("fileDateOffer", () => {
+  it("offers the file's day when it differs from the run's", () => {
+    expect(fileDateOffer({ recorded_on: "2026-11-02" }, "2026-11-24")).toBe("2026-11-02");
+  });
+
+  it("offers nothing when the days agree or the file has none", () => {
+    expect(fileDateOffer({ recorded_on: "2026-11-24" }, "2026-11-24")).toBeNull();
+    expect(fileDateOffer({ recorded_on: null }, "2026-11-24")).toBeNull();
+    expect(fileDateOffer({}, "2026-11-24")).toBeNull();
   });
 });
 

@@ -211,13 +211,28 @@ describe("DeltaTmNeedsCard", () => {
 
   it("marks the protein-alone capillary as the reference", async () => {
     renderCard({ kind: "mark-reference", canRelabel: true });
-    expect(screen.getByText("Which position is the protein alone?")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Which position is the protein with no compound (e.g. DMSO or vehicle only)?",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
     fireEvent.click(await screen.findByRole("option", { name: /Capillary 1 · MadR/ }));
     fireEvent.click(screen.getByRole("button", { name: "Mark as reference" }));
     const body = calls.relabel.mock.calls[0][0];
     expect(body.positions).toHaveLength(1);
     expect(body.positions[0]).toMatchObject({ well_id: "w-ref", new: { well_type: "reference" } });
+  });
+
+  it("puts a position labelled like a reference in the picker; marking it is still a click", () => {
+    const dmso = [position("w-1", "ABC-1", 1), position("w-d", "DMSO", 2)] as never[];
+    renderCard({ kind: "mark-reference", canRelabel: true }, { positions: dmso });
+    expect(screen.getByRole("combobox", { name: "Reference position" })).toHaveTextContent(
+      "Capillary 2 · DMSO",
+    );
+    expect(calls.relabel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as reference" }));
+    expect(calls.relabel.mock.calls[0][0].positions[0]).toMatchObject({ well_id: "w-d" });
   });
 
   it("explains the reject-and-rework path on a completed run", () => {
@@ -254,6 +269,9 @@ describe("DeltaTmNeedsCard", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Show it" }));
     expect(props.onShowSignal).toHaveBeenCalledWith("f330");
+    // Nothing is missing: the heading says where ΔTm is, not that an answer is needed.
+    expect(screen.getByText("ΔTm is on another signal")).toBeInTheDocument();
+    expect(screen.queryByText("ΔTm needs one more answer")).not.toBeInTheDocument();
   });
 
   it("shows the question without answers to a viewer", () => {

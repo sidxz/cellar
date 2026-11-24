@@ -35,6 +35,7 @@ vi.mock("@/shared/lib/api/custom-instance", async (importOriginal) => ({
 
 import { ApiError } from "@/shared/lib/api/custom-instance";
 import { gridRow } from "../test/test-data-grid";
+import { PEAK_COUNT_DIFFERS } from "./melting-steps-panel";
 import { RunCurvesPanel } from "./run-curves-panel";
 
 function position(id: string, column: number, wellType: string, label: string, batch: string) {
@@ -236,6 +237,16 @@ function writes() {
 }
 
 describe("MeltingStepsPanel", () => {
+  it("says, for the position looked at, that its peak count differs from the reference's", async () => {
+    analysis = {
+      ...analysis,
+      step_checks: [{ channel_key: "a", differs: ["w3"], references_differ: false }],
+    };
+    renderPanel();
+    const list = await select("ABC-0000003");
+    expect(within(list).getByText(PEAK_COUNT_DIFFERS)).toBeInTheDocument();
+  });
+
   it("lists steps of the selected positions with instrument value only when corrected", async () => {
     renderPanel();
     const table = await select("Position 1", "Position 2");
@@ -1186,6 +1197,26 @@ describe("the peaks found in a position's traces", () => {
       expect(useRunCurves.mock.calls.at(-1)?.[1]).toMatchObject({ channel: "a" });
     });
 
+    it("Use as Tm records the step as this position's peak on the window's signal, saying where it was seen", async () => {
+      position3InMain(["no_step_in_window"]);
+      found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));
+      renderPanel();
+      await select("Position 3");
+      fireEvent.click(await screen.findByRole("button", { name: "Use 72.7 °C as Tm" }));
+      await waitFor(() => expect(writes()).toHaveLength(1));
+      expect(writes()[0]).toMatchObject({
+        url: expect.stringMatching(/\/runs\/r1\/melting-steps$/),
+        method: "POST",
+        data: {
+          well_id: "w3",
+          channel_key: "a",
+          value: 72.71,
+          reason: "Step seen on Signal B",
+          assigned_window: "Main",
+        },
+      });
+    });
+
     it("gives no hint when the window has a peak", async () => {
       position3InMain([]);
       found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));
@@ -1213,6 +1244,7 @@ describe("the peaks found in a position's traces", () => {
       await select("Position 3");
       expect(await screen.findByText("Signal B shows a step near 72.7 °C.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Show Signal B" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /as Tm$/ })).not.toBeInTheDocument();
     });
 
     it("names the position when several are listed: the one selected last", async () => {

@@ -137,6 +137,11 @@ function review(
   return { expected_version: step.version, status, value, ...(r ? { reason: r } : {}) };
 }
 
+/** Said in the peaks list of the position looked at, not on every grid row: a ligand can
+ *  merge or split a protein's transitions, so it is a thing to look at, not a fault. */
+export const PEAK_COUNT_DIFFERS =
+  "This position has a different number of peaks from the reference.";
+
 export interface MeltingStepsPanelProps {
   runId: string;
   analysis: MeltingAnalysis;
@@ -225,6 +230,9 @@ export function MeltingStepsPanel({
     return byHand ? 0 : inside.length;
   })();
   const firstLookedAt = rows.find((s) => s.well_id === lookedAt)?.id;
+  const peakCountDiffers =
+    !!lookedAt &&
+    analysis.step_checks.some((c) => c.channel_key === channel && c.differs.includes(lookedAt));
 
   const callbacks = {
     onSuccess: (change: MeltingStepChange) => {
@@ -429,6 +437,9 @@ export function MeltingStepsPanel({
       )}
 
       <ul aria-label="Peaks" className="divide-y rounded-md border text-sm">
+        {peakCountDiffers && (
+          <li className="px-2 py-1 text-xs text-muted-foreground">{PEAK_COUNT_DIFFERS}</li>
+        )}
         {rows.length === 0 ? (
           <li className="p-2 text-muted-foreground">
             {positions.length === 0

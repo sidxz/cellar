@@ -27,6 +27,7 @@ import { useCurvePositions } from "../../hooks/use-curve-positions";
 import { useRunsByProtocol } from "../../hooks/use-runs";
 import { deriveConditionColumns, readConditionCell } from "../../lib/conditions";
 import { compareCurvesChoice } from "../../lib/curve-selection";
+import { formatDelta, formatTm } from "../../lib/melt-results";
 import { worstZPrime } from "../../lib/qc-metrics";
 import { type Protocol, RUN_STATUS_LABELS, type Run } from "../../types";
 import { RunColumnsMenu, useRunColumnChoices } from "./run-columns-menu";
@@ -183,6 +184,58 @@ export function RunsTab({ protocol, protocolId, onCompareCurves, onNewRun }: Run
     return cols;
   }, [hasTargets, hasCollections]);
 
+  // A thermal shift run's quality is its reference Tm and its control's ΔTm, per ΔTm
+  // transition; plates and Z′ mean nothing for a cassette.
+  const transitions = useMemo(
+    () => [
+      ...new Set((runs ?? []).flatMap((r) => (r.delta_tm_summaries ?? []).map((d) => d.window))),
+    ],
+    [runs],
+  );
+  const qualityColumns = useMemo<ColDef<Run>[]>(() => {
+    if (transitions.length === 0)
+      return [
+        {
+          headerName: "Plates",
+          field: "plate_count",
+          width: 90,
+          minWidth: 90,
+          cellClass: "tabular-nums",
+        },
+        {
+          headerName: "Z\u2032",
+          field: "qc_metrics",
+          width: 90,
+          minWidth: 90,
+          cellRenderer: (params: ICellRendererParams<Run>) => zPrimeBadge(params.value),
+        },
+      ];
+    const named = (label: string, window: string) =>
+      transitions.length > 1 ? `${label} · ${window} (°C)` : `${label} (°C)`;
+    const summary = (r: Run | undefined, window: string) =>
+      r?.delta_tm_summaries?.find((d) => d.window === window);
+    return transitions.flatMap((window) => [
+      {
+        colId: `reference-tm:${window}`,
+        headerName: named("Reference Tm", window),
+        width: 150,
+        minWidth: 130,
+        cellClass: "tabular-nums",
+        valueGetter: (p) => summary(p.data, window)?.reference_tm ?? null,
+        valueFormatter: (p) => (p.value == null ? "\u2014" : formatTm(p.value)),
+      },
+      {
+        colId: `control-delta-tm:${window}`,
+        headerName: named("Control ΔTm", window),
+        width: 150,
+        minWidth: 130,
+        cellClass: "tabular-nums",
+        valueGetter: (p) => summary(p.data, window)?.control_delta_tm ?? null,
+        valueFormatter: (p) => (p.value == null ? "\u2014" : formatDelta(p.value)),
+      },
+    ]);
+  }, [transitions]);
+
   const columnDefs = useMemo<(ColDef<Run> | ColGroupDef<Run>)[]>(
     () => [
       {
@@ -214,20 +267,7 @@ export function RunsTab({ protocol, protocolId, onCompareCurves, onNewRun }: Run
         cellClass: "tabular-nums",
         valueFormatter: (p) => (p.value != null && p.value > 0 ? String(p.value) : "\u2014"),
       },
-      {
-        headerName: "Plates",
-        field: "plate_count",
-        width: 90,
-        minWidth: 90,
-        cellClass: "tabular-nums",
-      },
-      {
-        headerName: "Z\u2032",
-        field: "qc_metrics",
-        width: 90,
-        minWidth: 90,
-        cellRenderer: (params: ICellRendererParams<Run>) => zPrimeBadge(params.value),
-      },
+      ...qualityColumns,
       {
         headerName: "Status",
         field: "status",
@@ -254,7 +294,7 @@ export function RunsTab({ protocol, protocolId, onCompareCurves, onNewRun }: Run
         },
       },
     ],
-    [memberName, conditionGroup, associationColumns],
+    [memberName, conditionGroup, associationColumns, qualityColumns],
   );
 
   const { visibleColumns, columnOptions } = useMemo(() => {

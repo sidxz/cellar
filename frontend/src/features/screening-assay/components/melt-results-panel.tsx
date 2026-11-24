@@ -139,14 +139,7 @@ export function MeltResultsPanel({
   }, [windowNames, onShownWindowsChange]);
 
   const rows = useMemo(
-    () =>
-      resultRows(
-        windows,
-        positions,
-        analysis.steps,
-        analysis.step_checks,
-        analysis.outside_every_window,
-      ),
+    () => resultRows(windows, positions, analysis.steps, analysis.outside_every_window),
     [windows, positions, analysis.steps, analysis.step_checks, analysis.outside_every_window],
   );
   // Of the run, not of the rows a filter leaves: the column does not come and go.

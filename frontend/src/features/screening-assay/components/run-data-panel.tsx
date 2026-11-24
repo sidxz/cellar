@@ -209,6 +209,13 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
   const [instrumentWizardOpen, setInstrumentWizardOpen] = useState(false);
 
   const notPlate = plateMap?.plates.some((p) => p.holder_kind !== "plate") ?? false;
+  // Readout rows are per batch: a traced position without one (a reference or blank aside)
+  // has its values on Traces only.
+  const tracedWithoutBatch = plateMap?.has_measured_curves
+    ? plateMap.plates
+        .flatMap((p) => p.wells)
+        .filter((w) => !w.batch_id && w.well_type !== "reference" && w.well_type !== "blank").length
+    : 0;
   const instrumentRefusal = instrumentFileRefusal(run);
   const hasCurves = !!plateMap?.has_measured_curves;
   const { data: formats } = useInstrumentFileFormats();
@@ -392,6 +399,13 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
                 </div>
               </div>
               <DetailTabsContent value="readout" activeValue={activeResult}>
+                {tracedWithoutBatch > 0 && (
+                  <p className="mb-2 text-sm text-muted-foreground">
+                    {tracedWithoutBatch === 1
+                      ? "1 position has no batch, so it has no row here. Its values are on Traces."
+                      : `${tracedWithoutBatch} positions have no batch, so they have no row here. Their values are on Traces.`}
+                  </p>
+                )}
                 <ReadoutDataTable runId={run.id} protocolId={run.protocol_id} />
               </DetailTabsContent>
               {hasDoseResponse && (
@@ -477,6 +491,7 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
       />
       <InstrumentImportWizard
         runId={run.id}
+        runDate={run.run_date}
         open={instrumentWizardOpen}
         onOpenChange={setInstrumentWizardOpen}
       />

@@ -13,10 +13,15 @@ import {
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { useCanEdit } from "@/shared/hooks/use-current-user";
 import { useWorkspaceMembers } from "@/shared/hooks/use-workspace-members";
+import { showWarning } from "@/shared/lib/toast";
 import { cn, shortId } from "@/shared/lib/utils";
 import { Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMeltingAnalysis, usePeakCandidates } from "../hooks/use-melting-analysis";
+import {
+  useAddMeltingStep,
+  useMeltingAnalysis,
+  usePeakCandidates,
+} from "../hooks/use-melting-analysis";
 import { useProtocol } from "../hooks/use-protocols";
 import { type CurveView, useRunCurves } from "../hooks/use-run-curves";
 import {
@@ -117,6 +122,7 @@ export function RunCurvesPanel({
   >;
 }) {
   const canEdit = useCanEdit();
+  const addStep = useAddMeltingStep(runId);
   const [editOpen, setEditOpen] = useState(false);
   const [namingOpen, setNamingOpen] = useState(false);
   const [channel, setChannel] = useState<string | undefined>();
@@ -251,7 +257,6 @@ export function RunCurvesPanel({
       onSignal,
       data.positions,
       analysis.steps,
-      analysis.step_checks,
       analysis.outside_every_window,
     );
     const id = firstToSelect(rows, lead ? [lead.window] : []);
@@ -399,13 +404,8 @@ export function RunCurvesPanel({
   // As the results table reads it.
   const reading =
     analysis && lead && lookedAtPosition
-      ? resultRows(
-          [lead],
-          [lookedAtPosition],
-          analysis.steps,
-          analysis.step_checks,
-          analysis.outside_every_window,
-        )[0]?.cells[lead.window]?.status
+      ? resultRows([lead], [lookedAtPosition], analysis.steps, analysis.outside_every_window)[0]
+          ?.cells[lead.window]?.status
       : undefined;
   const foundSignals = found.data?.signals;
   const hints =
@@ -439,13 +439,7 @@ export function RunCurvesPanel({
       readouts.some((r) => r.melt_config != null) ||
       set.channels.some((c) => c.x_unit === "°C" || c.x_unit === "degC"));
   const thermalRows = thermalWorkspace
-    ? resultRows(
-        signalWindows,
-        data.positions,
-        analysis.steps,
-        analysis.step_checks,
-        analysis.outside_every_window,
-      )
+    ? resultRows(signalWindows, data.positions, analysis.steps, analysis.outside_every_window)
     : [];
   const activeWindows = shown.length ? shown : lead ? [lead.window] : [];
   const comparisonControls = new Map<string, typeof thermalRows>();
@@ -552,6 +546,29 @@ export function RunCurvesPanel({
                   >
                     {`Show ${h.label}`}
                   </Button>
+                  {canEdit && !analysis.edit_refusal && lead && lookedAt && (
+                    // A peak placed by hand on the window's own signal, saying where it was seen.
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={addStep.isPending}
+                      onClick={() =>
+                        addStep.mutate(
+                          {
+                            well_id: lookedAt,
+                            channel_key: lead.channel_key,
+                            value: h.value,
+                            reason: `Step seen on ${h.label}`,
+                            assigned_window: lead.window,
+                          },
+                          { onSuccess: (r) => r.compute_warning && showWarning(r.compute_warning) },
+                        )
+                      }
+                    >
+                      {`Use ${h.value.toFixed(1)} ${unit} as Tm`}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

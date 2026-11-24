@@ -2,7 +2,11 @@
 
 import { createCrudHooks } from "@/shared/hooks/create-crud-hooks";
 import { API_V1, customInstance } from "@/shared/lib/api/custom-instance";
-import type { RecomputeRunRequest, RecomputeRunResponse } from "@/shared/lib/api/model";
+import type {
+  RecomputeRunRequest,
+  RecomputeRunResponse,
+  UpdateRunRequest,
+} from "@/shared/lib/api/model";
 import { showSuccess } from "@/shared/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CreateRunInput, HitCriterion, Run } from "../types";
@@ -167,11 +171,7 @@ export function useUpdateRun() {
       data,
     }: {
       runId: string;
-      data: {
-        qc_metrics?: Record<string, unknown> | null;
-        notes?: string | null;
-        conditions?: Record<string, string> | null;
-      };
+      data: UpdateRunRequest;
     }) =>
       customInstance<Run>({
         url: `${API_V1}/runs/${runId}`,

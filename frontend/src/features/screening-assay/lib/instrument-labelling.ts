@@ -135,10 +135,38 @@ export function labellingSummary(
   return {
     used: used.length,
     unused: draft.positions.length - used.length,
-    withoutBatch: used.filter((p) => !p.batchId).length,
+    // A reference (the protein with no compound) and a blank have no batch to choose.
+    withoutBatch: used.filter(
+      (p) => !p.batchId && p.wellType !== "reference" && p.wellType !== "blank",
+    ).length,
     curves: used.length * preview.channels.length,
     values,
   };
+}
+
+/** Used positions the file gave no label: likely empty capillaries, offered to mark unused. */
+export function unlabelledUsed(rows: readonly LabellingRow[]): string[] {
+  return rows.filter((r) => r.used && !r.label.trim()).map((r) => r.key);
+}
+
+// Words labs use for the protein with no compound. Whole words only ("apo", not "Apomorphine").
+const REFERENCE_WORDS = /\b(dmso|vehicle|apo|protein (alone|only)|no (compound|ligand))\b/i;
+
+/** The first position whose label reads like a reference: a suggestion to show, never applied
+ *  on its own. */
+export function suggestReference(
+  rows: readonly { key: string; label: string | null }[],
+): string | undefined {
+  return rows.find((r) => r.label && REFERENCE_WORDS.test(r.label))?.key;
+}
+
+/** The day the file was recorded, when the run is dated otherwise; null when nothing to offer. */
+export function fileDateOffer(
+  preview: Pick<InstrumentPreview, "recorded_on">,
+  runDate: string,
+): string | null {
+  const day = preview.recorded_on ?? null;
+  return day && day !== runDate ? day : null;
 }
 
 /** Why the run cannot take an instrument file, or null when it can. */

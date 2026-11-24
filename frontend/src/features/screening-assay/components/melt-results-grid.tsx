@@ -25,7 +25,7 @@ import type {
   RowClassParams,
   RowClickedEvent,
 } from "ag-grid-community";
-import { Pin, TriangleAlert } from "lucide-react";
+import { Pin } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import type { SelectionState } from "../lib/curve-selection";
 import { type ApplicableRule, limitsFor } from "../lib/melt-hits";
@@ -69,7 +69,6 @@ const WIDTH = {
   hit: 64,
   status: 158,
 };
-const DIFFERS_TEXT = "Different number of peaks than the reference";
 const LIST = new Intl.ListFormat("en-US", { type: "conjunction" });
 // AG Grid's row colours are unlayered CSS, so row-level utilities need `!`.
 const SELECTED_ROW = "bg-primary/10! shadow-[inset_3px_0_0_var(--primary)]";
@@ -329,7 +328,6 @@ function StatusCell({
   top: boolean;
 }) {
   const status = worstStatus(row, windowNames);
-  const differs = windowNames.some((n) => row.cells[n]?.differs);
   // An untouched instrument peak is not a to-do: it reads as nothing (review by exception).
   const chip = status && status !== "provisional" ? STATUS[status] : null;
   // The same for every window of the signal, so the first shown one speaks.
@@ -353,16 +351,6 @@ function StatusCell({
         </Tooltip>
       ) : (
         badge
-      )}
-      {differs && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span role="img" aria-label={DIFFERS_TEXT} className="inline-flex text-warning">
-              <TriangleAlert className="size-3.5" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{DIFFERS_TEXT}</TooltipContent>
-        </Tooltip>
       )}
     </span>
   );

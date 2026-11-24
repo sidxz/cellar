@@ -135,6 +135,9 @@ function baseHook(
     setRole: vi.fn(),
     replacePositions: vi.fn(),
     setSeriesReadout: vi.fn(),
+    fileDate: null,
+    useFileDate: true,
+    setUseFileDate: vi.fn(),
     setStep: vi.fn(),
     handleImport: vi.fn(),
     handleOpenChange: vi.fn(),
@@ -157,7 +160,9 @@ function withPreview(
 }
 
 function renderWizard() {
-  return render(<InstrumentImportWizard runId="run-1" open onOpenChange={vi.fn()} />);
+  return render(
+    <InstrumentImportWizard runId="run-1" runDate="2026-11-24" open onOpenChange={vi.fn()} />,
+  );
 }
 
 describe("InstrumentImportWizard", () => {
@@ -370,18 +375,58 @@ describe("InstrumentImportWizard", () => {
     expect(screen.getByRole("button", { name: "Choose file" })).toBeEnabled();
   });
 
+  describe("review", () => {
+    it("flags used positions with no label and marks them unused on a click", () => {
+      const replacePositions = vi.fn();
+      hookState.value = withPreview(4, { replacePositions });
+      renderWizard();
+      expect(
+        screen.getByText(/Position 2 and Position 3 have no label in the file/),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Mark them unused" }));
+      const rows = replacePositions.mock.calls[0][0] as { used: boolean }[];
+      expect(rows.map((r) => r.used)).toEqual([true, false, false]);
+    });
+
+    it("offers the file's recording day as the run date, ticked", () => {
+      const setUseFileDate = vi.fn();
+      hookState.value = withPreview(4, { fileDate: "2026-11-02", setUseFileDate });
+      renderWizard();
+      const box = screen.getByRole("checkbox", { name: /Set the run date to Nov 2, 2026/ });
+      expect(box).toBeChecked();
+      fireEvent.click(box);
+      expect(setUseFileDate).toHaveBeenCalledWith(false);
+    });
+
+    it("says nothing about the date when the file agrees with the run", () => {
+      hookState.value = withPreview(4);
+      renderWizard();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    });
+  });
+
   describe("reference", () => {
-    it("step 2 asks which capillary is the protein alone and marks it the reference", async () => {
+    it("step 2 asks which capillary is the protein with no compound and marks it the reference", async () => {
       const replacePositions = vi.fn();
       hookState.value = withPreview(2, { replacePositions });
       renderWizard();
-      expect(
-        screen.getByText(/the protein alone\. ΔTm is measured against it/),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/the protein with no compound/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("combobox", { name: "Reference position" }));
       fireEvent.click(await screen.findByRole("option", { name: /Position 2/ }));
       const rows = replacePositions.mock.calls[0][0] as { key: string; wellType: string }[];
       expect(rows.map((r) => r.wellType)).toEqual(["sample", "reference", "sample"]);
+    });
+
+    it("suggests a capillary labelled like a reference, applied only on a click", () => {
+      const replacePositions = vi.fn();
+      const draft = draftFromPreview(preview);
+      draft.positions[2] = { ...draft.positions[2], label: "DMSO" };
+      hookState.value = withPreview(2, { draft, replacePositions });
+      renderWizard();
+      expect(replacePositions).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Use Position 3 · DMSO" }));
+      const rows = replacePositions.mock.calls[0][0] as { wellType: string }[];
+      expect(rows.map((r) => r.wellType)).toEqual(["sample", "sample", "reference"]);
     });
 
     it("review warns, without blocking, when no reference is marked", () => {
