@@ -87,6 +87,27 @@ describe("deltaTmNeed", () => {
     expect(deltaTmNeed(input({ analysis: clean }))).toBeNull();
   });
 
+  it("asks nothing about a transition that reports Tm only", () => {
+    // Early reads Tm only and its range holds no reference peak; Unfolding (ΔTm) is clean.
+    const tmOnly = analysis({
+      steps: [step("s2", REF, 71.3), step("s3", SAMPLE, 64)],
+      windows: [
+        window({ window: "Early", low: 20, high: 40, delta_tm_readout_id: null }, [
+          "no_step_in_window",
+        ]),
+        window({ low: 54 }),
+      ],
+    });
+    expect(deltaTmNeed(input({ analysis: tmOnly }))).toBeNull();
+  });
+
+  it("asks nothing of a protocol whose transitions report Tm only", () => {
+    const only = analysis({
+      windows: [window({ delta_tm_readout_id: null }, ["several_steps_in_window"])],
+    });
+    expect(deltaTmNeed(input({ analysis: only, positions: [] }))).toBeNull();
+  });
+
   it("asks for a transition when the protocol has none", () => {
     expect(deltaTmNeed(input({ analysis: analysis({ windows: [] }) }))).toEqual({
       kind: "name-transition",

@@ -144,9 +144,21 @@ export function labellingSummary(
   };
 }
 
-/** Used positions the file gave no label: likely empty capillaries, offered to mark unused. */
+/** Used positions with nothing said about them (no label, note, compound, batch, dose or role
+ *  but sample): likely empty capillaries, offered to mark unused. */
 export function unlabelledUsed(rows: readonly LabellingRow[]): string[] {
-  return rows.filter((r) => r.used && !r.label.trim()).map((r) => r.key);
+  return rows
+    .filter(
+      (r) =>
+        r.used &&
+        r.wellType === "sample" &&
+        !r.label.trim() &&
+        !r.note.trim() &&
+        !r.moleculeId &&
+        !r.batchId &&
+        !r.dose.trim(),
+    )
+    .map((r) => r.key);
 }
 
 // Words labs use for the protein with no compound. Whole words only ("apo", not "Apomorphine").

@@ -408,6 +408,17 @@ export function RunCurvesPanel({
           ?.cells[lead.window]?.status
       : undefined;
   const foundSignals = found.data?.signals;
+  // A peak already placed by hand for the lead window here: the answer is given; the window's
+  // own reading catches up when the analysis reloads.
+  const placedForLead =
+    !!lead &&
+    !!analysis?.steps.some(
+      (st) =>
+        st.well_id === lookedAt &&
+        st.channel_key === lead.channel_key &&
+        st.assigned_window === lead.window &&
+        st.status !== "rejected",
+    );
   const hints =
     lead && reading === "no_step" && foundSignals
       ? hintsFor(
@@ -546,7 +557,7 @@ export function RunCurvesPanel({
                   >
                     {`Show ${h.label}`}
                   </Button>
-                  {canEdit && !analysis.edit_refusal && lead && lookedAt && (
+                  {canEdit && !analysis.edit_refusal && lead && lookedAt && !placedForLead && (
                     // A peak placed by hand on the window's own signal, saying where it was seen.
                     <Button
                       type="button"

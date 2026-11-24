@@ -211,6 +211,19 @@ describe("instrument labelling", () => {
     ]);
   });
 
+  it("leaves out a blank-label position the scientist gave a compound, batch, dose or role", () => {
+    for (const patch of [
+      { moleculeId: "m9" },
+      { batchId: "b9" },
+      { dose: "10" },
+      { wellType: "reference" as const },
+      { wellType: "positive_control" as const },
+      { note: "protein alone" },
+    ]) {
+      expect(unlabelledUsed(withPosition(2, patch).positions)).toEqual([]);
+    }
+  });
+
   it("allows import only on unlocked draft or in-progress runs", () => {
     expect(canImportInstrumentFile({ is_locked: false, status: "draft" })).toBe(true);
     expect(canImportInstrumentFile({ is_locked: false, status: "in_progress" })).toBe(true);

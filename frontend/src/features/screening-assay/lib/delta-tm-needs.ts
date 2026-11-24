@@ -60,12 +60,17 @@ const NONE = "no_step_in_window";
 export function deltaTmNeed(input: DeltaTmNeedInput): DeltaTmNeed | null {
   const { analysis, signalKey, runSignals, positions, run } = input;
   if (analysis.windows.length === 0) return { kind: "name-transition" };
+  // Only a transition that reports ΔTm (or a ΔTm series) needs the reference.
+  const withDelta = analysis.windows.filter(
+    (w) => w.delta_tm_readout_id || (w.series ?? []).length > 0,
+  );
+  if (withDelta.length === 0) return null;
 
-  const onSignal = analysis.windows
+  const onSignal = withDelta
     .filter((w) => w.channel_key === signalKey)
     .sort((a, b) => a.low - b.low);
   if (onSignal.length === 0) {
-    const key = analysis.windows[0].channel_key;
+    const key = withDelta[0].channel_key;
     const found = runSignals.find((s) => s.key === key);
     return { kind: "other-signal", signalKey: key, label: found?.label ?? key, present: !!found };
   }
@@ -88,7 +93,10 @@ export function deltaTmNeed(input: DeltaTmNeedInput): DeltaTmNeed | null {
     const reason = flags.includes(SEVERAL) ? "several" : flags.includes(NONE) ? "none" : null;
     if (!reason) continue;
     if (steps.length === 0) return { kind: "no-reference-transition", reference };
-    const others = onSignal.filter((o) => o.window !== w.window);
+    // Every other range on the signal, Tm-only ones too: a proposed range must not overlap them.
+    const others = analysis.windows.filter(
+      (o) => o.channel_key === signalKey && o.window !== w.window,
+    );
     const ranges = new Map(
       proposeWindows(
         steps.map((s) => s.value),

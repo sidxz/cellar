@@ -1217,6 +1217,37 @@ describe("the peaks found in a position's traces", () => {
       });
     });
 
+    it("offers Use as Tm once: the placed peak takes the button away, a second click posts nothing", async () => {
+      position3InMain(["no_step_in_window"]);
+      found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));
+      const placed = step({
+        id: "placed",
+        well_id: "w3",
+        source: "manual",
+        value: 72.71,
+        instrument_value: null,
+        instrument_label: null,
+        assigned_window: "Main",
+      });
+      const base = api.getMockImplementation();
+      api.mockImplementation((req: { url: string; method: string }) => {
+        if (req.method === "POST" && req.url.endsWith("/melting-steps")) {
+          // The server now holds the peak; the window still reads No peak until it recomputes.
+          analysis = { ...analysis, steps: [...analysis.steps, placed] };
+          return Promise.resolve(change(placed));
+        }
+        return base?.(req);
+      });
+      renderPanel();
+      await select("Position 3");
+      const use = await screen.findByRole("button", { name: "Use 72.7 °C as Tm" });
+      fireEvent.click(use);
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Use 72.7 °C as Tm" })).toBeNull(),
+      );
+      expect(writes()).toHaveLength(1);
+    });
+
     it("gives no hint when the window has a peak", async () => {
       position3InMain([]);
       found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));

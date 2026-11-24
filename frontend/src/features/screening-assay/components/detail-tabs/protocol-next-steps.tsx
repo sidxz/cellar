@@ -27,12 +27,21 @@ export function ProtocolNextSteps({
   const signals = useInstrumentSignals();
   if (runCount > 0) return null;
   const draft = protocol.status === "draft";
-  const transitions = new Map<string, { channel: string; low: number; high: number }>();
+  const transitions = new Map<
+    string,
+    { channel: string; low: number; high: number; delta: boolean }
+  >();
   for (const rd of protocol.readout_definitions) {
     const mc = rd.melt_config;
-    if (mc && !transitions.has(mc.window)) {
-      transitions.set(mc.window, { channel: mc.channel_key, low: mc.low, high: mc.high });
-    }
+    if (!mc) continue;
+    const t = transitions.get(mc.window) ?? {
+      channel: mc.channel_key,
+      low: mc.low,
+      high: mc.high,
+      delta: false,
+    };
+    // Any measure but Tm is read against the reference.
+    transitions.set(mc.window, { ...t, delta: t.delta || mc.measure !== "tm" });
   }
   const signalLabel = (key: string) => signals.find((s) => s.key === key)?.label ?? key;
   let step = 0;
@@ -48,7 +57,8 @@ export function ProtocolNextSteps({
             <li key={name} className="flex items-center gap-3">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
               <span>
-                ΔTm uses {name} over {t.low}–{t.high} °C on {signalLabel(t.channel)}
+                {t.delta ? "ΔTm" : "Tm"} uses {name} over {t.low}–{t.high} °C on{" "}
+                {signalLabel(t.channel)}
               </span>
             </li>
           ))}

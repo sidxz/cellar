@@ -41,6 +41,27 @@ describe("ProtocolNextSteps", () => {
     expect(screen.getByRole("button", { name: "New run" })).toBeDisabled();
   });
 
+  it("says Tm, not ΔTm, for a transition that reports Tm only", () => {
+    const early = {
+      name: "Tm (Early)",
+      melt_config: { window: "Early", measure: "tm", channel_key: "ratio", low: 20, high: 40 },
+    };
+    render(
+      <ProtocolNextSteps
+        protocol={protocol({
+          readout_definitions: [early, melt("tm"), melt("delta_tm")],
+        } as Partial<Protocol>)}
+        runCount={0}
+        onPublish={vi.fn()}
+        onNewRun={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Tm uses Early over 20–40 °C on Ratio 350/330")).toBeInTheDocument();
+    expect(
+      screen.getByText("ΔTm uses Unfolding over 20–95 °C on Ratio 350/330"),
+    ).toBeInTheDocument();
+  });
+
   it("offers the first run once published", () => {
     const onNewRun = vi.fn();
     render(
@@ -65,7 +86,7 @@ describe("ProtocolNextSteps", () => {
         onNewRun={vi.fn()}
       />,
     );
-    expect(screen.queryByText(/ΔTm set up/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ΔTm uses/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish" })).toBeInTheDocument();
   });
 
