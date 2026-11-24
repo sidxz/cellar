@@ -26,7 +26,7 @@ import {
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { yLayers } from "../../lib/dose-response-curve-check";
-import { perWellSources } from "../../lib/formula-presets";
+import { aggregationForScope, perWellSources } from "../../lib/formula-presets";
 import type { ProtocolRef } from "../../lib/formula-tokens";
 import {
   PERCENT_FIT_RANGES,
@@ -889,8 +889,9 @@ export function ReadoutDefinitionDialog({
               </div>
               {/* Calculated toggle — only meaningful for numeric (the
                   formula evaluator returns a float). When on, hide
-                  Aggregation + Normalization: the calc engine ignores
-                  both for is_calculated readouts. */}
+                  Normalization, and Aggregation unless the formula is
+                  worked out for each well: only then are its values
+                  combined per compound. */}
               {rdDataType === "numeric" && (
                 <div className="flex items-center gap-3 pt-1">
                   <Switch
@@ -910,7 +911,10 @@ export function ReadoutDefinitionDialog({
                 <div className="space-y-1">
                   <FormulaScopePresets
                     scope={rdCalculationScope}
-                    onScope={setRdCalculationScope}
+                    onScope={(scope) => {
+                      setRdCalculationScope(scope);
+                      setRdAggregation(aggregationForScope(scope, rdAggregation));
+                    }}
                     onPreset={setRdCalculationFormula}
                     readoutNames={perWellSources(
                       protocol.readout_definitions.filter((rd) => rd.id !== editingReadoutId),
@@ -936,36 +940,36 @@ export function ReadoutDefinitionDialog({
                   </p>
                 </div>
               )}
+              {(!rdIsCalculated || rdCalculationScope === "well") && (
+                <div className="space-y-1">
+                  <Label>Aggregation</Label>
+                  <Select
+                    value={rdAggregation}
+                    onValueChange={setRdAggregation}
+                    disabled={!isAdd && !canRestructure}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(READOUT_AGGREGATION_LABELS).map(([val, label]) => (
+                        <SelectItem key={val} value={val}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               {!rdIsCalculated && (
-                <>
-                  <div className="space-y-1">
-                    <Label>Aggregation</Label>
-                    <Select
-                      value={rdAggregation}
-                      onValueChange={setRdAggregation}
-                      disabled={!isAdd && !canRestructure}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(READOUT_AGGREGATION_LABELS).map(([val, label]) => (
-                          <SelectItem key={val} value={val}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Normalization</Label>
-                    <NormalizationCheckboxGroup
-                      value={rdNormalizations}
-                      onChange={setRdNormalizations}
-                      disabled={!isAdd && !canRestructure}
-                    />
-                  </div>
-                </>
+                <div className="space-y-1">
+                  <Label>Normalization</Label>
+                  <NormalizationCheckboxGroup
+                    value={rdNormalizations}
+                    onChange={setRdNormalizations}
+                    disabled={!isAdd && !canRestructure}
+                  />
+                </div>
               )}
             </>
           )}

@@ -102,6 +102,7 @@ describe("DesignTab, a readout worked out for each well", () => {
       is_calculated: true,
       calculation_formula: "[Signal] - neg_mean([Signal])",
       calculation_scope: "well",
+      aggregation: "median",
     };
     render(
       <DesignTab
@@ -115,6 +116,35 @@ describe("DesignTab, a readout worked out for each well", () => {
     expect(update.mutate.mock.calls[0][0].data).toMatchObject({
       calculation_scope: "well",
       calculation_formula: "[Signal] - neg_mean([Signal])",
+      aggregation: "median",
+    });
+  });
+
+  it("shows the wells combined by their mean once a formula is worked out for each well", () => {
+    update.mutate.mockClear();
+    usage.hook.mockReturnValue({
+      data: [...USAGE, { readout_definition_id: "avg", in_use: false, reasons: [] }],
+    });
+    const avg = {
+      ...readout("avg", "Doubled"),
+      aggregation: "none",
+      is_calculated: true,
+      calculation_formula: "[Signal] * 2",
+    };
+    render(
+      <DesignTab
+        protocol={protocol({ readout_definitions: [readout("unused", "Signal"), avg] })}
+        protocolId="p1"
+      />,
+    );
+    fireEvent.click(editButton("Doubled"));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByText("Aggregation")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "For each well" }));
+    expect(within(dialog).getByText("Aggregation")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    expect(update.mutate.mock.calls[0][0].data).toMatchObject({
+      calculation_scope: "well",
       aggregation: "mean",
     });
   });

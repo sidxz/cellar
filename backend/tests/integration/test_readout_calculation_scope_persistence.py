@@ -2,7 +2,12 @@
 
 import uuid
 
-from cellar.domain.screening_assay.enums import CalculationScope, ProtocolType, ReadoutDataType
+from cellar.domain.screening_assay.enums import (
+    CalculationScope,
+    ProtocolType,
+    ReadoutAggregation,
+    ReadoutDataType,
+)
 from cellar.domain.screening_assay.protocol import Protocol, ReadoutDefinition
 from cellar.infrastructure.persistence.sqlalchemy.screening_assay.protocol_repository import (
     SQLAlchemyProtocolRepository,
@@ -27,6 +32,7 @@ async def test_per_well_scope_round_trips(session_factory, workspace_id, user_id
                 is_calculated=True,
                 calculation_formula="[Tm] - neg_mean([Tm])",
                 calculation_scope=CalculationScope.WELL,
+                aggregation=ReadoutAggregation.MEAN,
             ),
         ],
     )

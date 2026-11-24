@@ -21,6 +21,7 @@ DELTA_TM = {
     "is_calculated": True,
     "calculation_formula": "[Tm] - neg_mean([Tm])",
     "calculation_scope": "well",
+    "aggregation": "mean",
     "display_order": 1,
 }
 TM = {"name": "Tm", "data_type": "numeric", "unit": "°C", "display_order": 0}

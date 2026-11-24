@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMULA_PRESETS, perWellSources } from "./formula-presets";
+import { FORMULA_PRESETS, aggregationForScope, perWellSources } from "./formula-presets";
 
 describe("FORMULA_PRESETS", () => {
   it("offers the common per-well formulas, each for a chosen readout", () => {
@@ -35,5 +35,13 @@ describe("perWellSources", () => {
         rd("  "),
       ]),
     ).toEqual(["Tm", "ΔTm"]);
+  });
+});
+
+describe("aggregationForScope", () => {
+  it("combines a per-well readout's wells by their mean unless another way is chosen", () => {
+    expect(aggregationForScope("well", "none")).toBe("mean");
+    expect(aggregationForScope("well", "median")).toBe("median");
+    expect(aggregationForScope("compound", "none")).toBe("none");
   });
 });

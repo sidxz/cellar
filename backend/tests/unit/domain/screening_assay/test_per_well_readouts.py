@@ -9,6 +9,7 @@ import pytest
 from cellar.domain.screening_assay.enums import (
     CalculationScope,
     ProtocolType,
+    ReadoutAggregation,
     ReadoutDataType,
 )
 from cellar.domain.screening_assay.melt_window import MeltMeasure, MeltReadoutConfig
@@ -24,7 +25,13 @@ def _rd(name: str, **kwargs) -> ReadoutDefinition:
 
 
 def _per_well(name: str, formula: str) -> ReadoutDefinition:
-    return _rd(name, is_calculated=True, calculation_formula=formula, calculation_scope=WELL)
+    return _rd(
+        name,
+        is_calculated=True,
+        calculation_formula=formula,
+        calculation_scope=WELL,
+        aggregation=ReadoutAggregation.MEAN,
+    )
 
 
 def _protocol(*readouts: ReadoutDefinition) -> Protocol:
@@ -44,6 +51,16 @@ def test_existing_readouts_are_worked_out_per_compound() -> None:
 def test_well_scope_requires_a_calculated_readout() -> None:
     with pytest.raises(ValidationError, match="calculated"):
         _rd("Tm", calculation_scope=WELL)
+
+
+def test_a_per_well_readout_says_how_a_compounds_wells_combine() -> None:
+    with pytest.raises(ValidationError, match="combine"):
+        _rd(
+            "ΔTm",
+            is_calculated=True,
+            calculation_formula="[Tm] - neg_mean([Tm])",
+            calculation_scope=WELL,
+        )
 
 
 def test_a_control_function_needs_the_well_scope() -> None:
@@ -83,7 +100,12 @@ def test_the_check_runs_when_a_protocol_is_created() -> None:
 
 
 def test_changing_the_scope_of_a_readout_in_use_needs_a_new_version() -> None:
-    calc = _rd("Doubled", is_calculated=True, calculation_formula="[Tm] * 2")
+    calc = _rd(
+        "Doubled",
+        is_calculated=True,
+        calculation_formula="[Tm] * 2",
+        aggregation=ReadoutAggregation.MEAN,
+    )
     protocol = _protocol(_rd("Tm"), calc)
     protocol.publish()
     used = ReadoutUsage(reasons=("has values in 3 runs",))

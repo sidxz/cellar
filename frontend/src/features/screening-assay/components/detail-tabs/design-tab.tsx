@@ -629,8 +629,8 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               // Calculated readouts: send empty aggregation +
               // normalizations so the BE doesn't store stale values
               // alongside the formula (calc engine ignores them).
-              // A per-well formula's values are averaged per compound, like measured ones.
-              aggregation: perWell ? "mean" : isCalc ? "none" : rdAggregation,
+              // A per-well formula's values are combined per compound, like measured ones.
+              aggregation: isCalc && !perWell ? "none" : rdAggregation,
               normalizations: isCalc ? [] : rdNormalizations,
               is_calculated: isCalc,
               calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
@@ -705,7 +705,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                 description: rdDescription.trim() || null,
                 data_type: rdDataType,
                 unit: rdUnit.trim() || null,
-                aggregation: perWell ? "mean" : isCalc ? "none" : rdAggregation,
+                aggregation: isCalc && !perWell ? "none" : rdAggregation,
                 normalizations: isCalc ? [] : rdNormalizations,
                 is_calculated: isCalc,
                 calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,

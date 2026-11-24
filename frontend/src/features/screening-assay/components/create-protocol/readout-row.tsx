@@ -26,7 +26,7 @@ import {
   fittedLayer,
   yLayers,
 } from "../../lib/dose-response-curve-check";
-import { perWellSources } from "../../lib/formula-presets";
+import { aggregationForScope, perWellSources } from "../../lib/formula-presets";
 import {
   VISIBLE_READOUT_DATA_TYPES,
   WELL_CONC_X,
@@ -282,7 +282,15 @@ export function ReadoutRow({
                   render={({ field: f }) => (
                     <FormulaScopePresets
                       scope={f.value}
-                      onScope={f.onChange}
+                      onScope={(scope) => {
+                        f.onChange(scope);
+                        const aggregation = `readouts.${index}.aggregation` as const;
+                        form.setValue(
+                          aggregation,
+                          aggregationForScope(scope, form.getValues(aggregation)),
+                          { shouldDirty: true },
+                        );
+                      }}
                       onPreset={(formula) =>
                         form.setValue(`readouts.${index}.calculation_formula`, formula, {
                           shouldDirty: true,

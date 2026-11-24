@@ -339,6 +339,11 @@ class ReadoutDefinition(Entity):
                     f"A formula worked out for each well cannot use another protocol's "
                     f"readouts ('{name.strip()}')"
                 )
+            if ReadoutAggregation(aggregation) is ReadoutAggregation.NONE:
+                raise ValidationError(
+                    f"Choose how to combine a compound's wells, for example the mean "
+                    f"('{name.strip()}')"
+                )
         elif control_refs(calculation_formula or ""):
             raise ValidationError(
                 f"Control averages such as neg_mean() need the formula worked out "

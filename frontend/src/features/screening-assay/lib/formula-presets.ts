@@ -58,3 +58,9 @@ export function perWellSources(
     )
     .map((rd) => rd.name.trim());
 }
+
+/** A per-well readout's values are combined per compound like measured ones, so choosing
+ *  "For each well" turns "None" into the mean; any other choice stays. */
+export function aggregationForScope(scope: "compound" | "well", aggregation: string): string {
+  return scope === "well" && aggregation === "none" ? "mean" : aggregation;
+}
