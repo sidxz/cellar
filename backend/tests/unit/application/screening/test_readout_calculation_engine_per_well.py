@@ -245,3 +245,40 @@ async def test_division_by_a_zero_mean_skips_the_well() -> None:
         w.startswith("Fold: ") and "the formula could not be worked out" in w
         for w in out.fit_warnings
     )
+
+
+@pytest.mark.asyncio
+async def test_a_chain_follows_names_with_symbols_whatever_the_order() -> None:
+    pct = _rd("% of DMSO", "100 * [Tm] / neg_mean([Tm])")
+    inhibition = _rd("% inhibition", "100 - [% of DMSO]")
+    protocol = _protocol(inhibition, pct)  # listed before what it reads
+    p = Plates(protocol)
+    plate = p.plate(1)
+    p.well(plate, NEG, 50.0)
+    a = p.well(plate, SAMPLE, 40.0)
+    out = await _compute(protocol, p)
+    assert _per_well(out, inhibition)[a] == pytest.approx(20.0)
+
+
+@pytest.mark.asyncio
+async def test_a_readout_named_only_in_a_control_average_is_not_needed_in_each_well() -> None:
+    background = _rd("Background")
+    corrected = _rd("Corrected", "[Tm] - blank_mean([Background])")
+    protocol = _protocol(background, corrected)
+    p = Plates(protocol)
+    plate = p.plate(1)
+    blank = p.well(plate, BLANK, 0.0)
+    p.rows.append(
+        ReadoutData(
+            workspace_id=WS,
+            run_id=p.run.id,
+            well_id=blank,
+            molecule_id=None,
+            batch_id=None,
+            readout_definition_id=background.id,
+            value=QualifiedValue(value=2.0),
+        )
+    )
+    a = p.well(plate, SAMPLE, 60.0)
+    out = await _compute(protocol, p)
+    assert _per_well(out, corrected)[a] == pytest.approx(58.0)

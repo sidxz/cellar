@@ -36,3 +36,25 @@ export const FORMULA_PRESETS: readonly FormulaPreset[] = [
     formula: (x) => `${ref(x)} - blank_mean(${ref(x)})`,
   },
 ];
+
+/** The readouts a per-well formula can read: numbers measured per well (not a temperature
+ *  window's) and other per-well formulas. Mirrors the protocol's own check. */
+export function perWellSources(
+  readouts: readonly {
+    name: string;
+    data_type: string;
+    is_calculated: boolean;
+    calculation_scope?: string | null;
+    melt_config?: unknown;
+  }[],
+): string[] {
+  return readouts
+    .filter(
+      (rd) =>
+        rd.name.trim() &&
+        rd.data_type === "numeric" &&
+        !rd.melt_config &&
+        (!rd.is_calculated || rd.calculation_scope === "well"),
+    )
+    .map((rd) => rd.name.trim());
+}

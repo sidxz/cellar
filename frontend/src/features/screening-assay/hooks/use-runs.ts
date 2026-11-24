@@ -19,7 +19,7 @@ import {
   READOUT_DATA_KEY,
   RUNS_KEY,
 } from "./query-keys";
-import { showFitFailures } from "./use-run-import";
+import { showComputeWarnings } from "./use-run-import";
 
 const runHooks = createCrudHooks<Run, CreateRunInput, Record<string, unknown>>({
   entityName: "Run",
@@ -268,7 +268,7 @@ export function useRecomputeRun() {
         `Recomputed ${data.computed_readouts} readouts and refit curves`,
         notes.length ? { description: notes.join("\n") } : undefined,
       );
-      showFitFailures(data.fit_warnings);
+      showComputeWarnings(data.fit_warnings);
     },
   });
 }

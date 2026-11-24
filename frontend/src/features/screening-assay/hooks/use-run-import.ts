@@ -37,12 +37,14 @@ import {
  *  anything beyond collapsed into a "+N more" suffix so the toast doesn't grow unbounded
  *  on bad runs. Compounds tested at too few doses are not failures: they ride in the
  *  refit's notes. */
-export function showFitFailures(warnings: string[] | undefined, prefix = ""): void {
+/** The calculations' warnings after an import or a recompute: curve fits that failed and
+ *  per-well formulas that could not be worked out somewhere. Each says what it is about. */
+export function showComputeWarnings(warnings: string[] | undefined, prefix = ""): void {
   if (!warnings?.length) return;
   const head = warnings.slice(0, 3);
   const rest = warnings.length - head.length;
   const n = warnings.length;
-  showWarning(`${prefix}${n} curve fit${n === 1 ? "" : "s"} failed`, {
+  showWarning(`${prefix}${n} warning${n === 1 ? "" : "s"} from the calculations`, {
     description: rest > 0 ? `${head.join("\n")}\n+${rest} more` : head.join("\n"),
   });
 }
@@ -218,7 +220,7 @@ export function useImportRunFile(runId: string) {
       qc.invalidateQueries({ queryKey: RUNS_KEY });
       qc.invalidateQueries({ queryKey: ["attachments", "run", runId] });
       if (data.fit_notes?.length) showInfo(data.fit_notes.join("\n"));
-      showFitFailures(data.fit_warnings, "Run imported. ");
+      showComputeWarnings(data.fit_warnings, "Run imported. ");
     },
   });
 }

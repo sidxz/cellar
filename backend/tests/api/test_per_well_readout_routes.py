@@ -137,3 +137,22 @@ async def test_recompute_works_out_delta_tm_per_well_and_says_which_plate_lacked
             )
         ).scalar_one()
     assert abs(got - 6.4) < 1e-9
+
+
+async def test_a_misspelt_readout_inside_a_control_average_is_refused(client: AsyncClient) -> None:
+    protocol = await _draft(client, [TM])
+    body = {**DELTA_TM, "calculation_formula": "[Tm] - neg_mean([TM])"}
+    resp = await client.post(f"/api/v1/protocols/{protocol['id']}/readout-definitions", json=body)
+    assert resp.status_code == 422, resp.text
+    assert "TM" in resp.text
+
+
+async def test_creating_a_protocol_refuses_a_per_well_formula_naming_no_readout(
+    client: AsyncClient,
+) -> None:
+    body = await protocol_body(
+        client, readout_definitions=[TM, {**DELTA_TM, "calculation_formula": "[Tmm] - 1"}]
+    )
+    resp = await client.post("/api/v1/protocols", json=body)
+    assert resp.status_code == 422, resp.text
+    assert "Tmm" in resp.text

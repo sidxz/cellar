@@ -620,25 +620,61 @@ def _carry_curves(
     return carried
 
 
+def _check_formulas(definitions: list[ReadoutDefinition]) -> None:
+    """Every per-well formula names readouts of the protocol, reads numbers measured per well,
+    and the per-well formulas do not go round in a circle."""
+    for d in definitions:
+        _check_well_formula(d, definitions)
+    _check_no_well_circle(definitions)
+
+
 def _check_well_formula(definition: ReadoutDefinition, others: list[ReadoutDefinition]) -> None:
-    """A formula worked out for each well reads values measured per well: readouts entered
-    or imported per well, and other per-well formulas. Not a temperature window's values or
-    a per-compound formula's."""
+    """A formula worked out for each well reads numbers measured per well: numeric readouts
+    entered or imported per well, and other per-well formulas. Not a temperature window's
+    values or a per-compound formula's."""
     if definition.calculation_scope is not CalculationScope.WELL:
         return
+    formula = definition.calculation_formula or ""
+    known = {rd.name for rd in others} | {definition.name}
+    for m in _FORMULA_QUOTED_RE.finditer(formula):
+        name = (m.group(1) or "").strip()
+        if m.group(1) is not None and name not in known:
+            raise ValidationError(
+                f"'{definition.name}' uses '{name}', which is not a readout of this protocol"
+            )
     for rd in others:
-        if rd.name == definition.name or not _formula_names(
-            definition.calculation_formula, rd.name
-        ):
+        if rd.name == definition.name or not _formula_names(formula, rd.name):
             continue
-        per_well = (not rd.is_calculated and rd.melt_config is None) or (
-            rd.calculation_scope is CalculationScope.WELL
+        measured = not rd.is_calculated and rd.melt_config is None
+        per_well = rd.data_type == ReadoutDataType.NUMERIC and (
+            measured or rd.calculation_scope is CalculationScope.WELL
         )
         if not per_well:
             raise ValidationError(
-                f"'{definition.name}' is worked out for each well, so it can only use readouts "
+                f"'{definition.name}' is worked out for each well, so it can only use numbers "
                 f"measured per well; '{rd.name}' is not"
             )
+
+
+def _check_no_well_circle(definitions: list[ReadoutDefinition]) -> None:
+    """Per-well formulas that need each other (A reads B, B reads A) can never be worked out."""
+    wells = {d.name: d for d in definitions if d.calculation_scope is CalculationScope.WELL}
+    done: set[str] = set()
+
+    def visit(name: str, path: list[str]) -> None:
+        if name in done:
+            return
+        if name in path:
+            loop = " → ".join([*path[path.index(name) :], name])
+            raise ValidationError(
+                f"Formulas worked out for each well go round in a circle: {loop}"
+            )
+        for dep in readouts_named(wells[name].calculation_formula, wells):
+            visit(dep, [*path, name])
+        done.add(name)
+
+    for name in wells:
+        visit(name, [])
 
 
 def _check_dose_unit(definition: ReadoutDefinition, dose_unit: ConcentrationUnit) -> None:
@@ -869,7 +905,7 @@ class Protocol(AggregateRoot):
         for rd in readout_definitions:
             cls._check_window_agreement(rd, readout_definitions)
             _check_dose_unit(rd, dose_unit)
-            _check_well_formula(rd, readout_definitions)
+        _check_formulas(readout_definitions)
 
         protocol = cls(
             workspace_id=workspace_id,
@@ -1191,7 +1227,7 @@ class Protocol(AggregateRoot):
         _refuse_curve_problems([*self.readout_definitions, definition], self.readout_definitions)
         self._check_window_agreement(definition, self.readout_definitions)
         _check_dose_unit(definition, self.dose_unit)
-        _check_well_formula(definition, self.readout_definitions)
+        _check_formulas([*self.readout_definitions, definition])
 
         definition.protocol_id = self.id
         self.readout_definitions.append(definition)
@@ -1458,7 +1494,7 @@ class Protocol(AggregateRoot):
 
         self._check_window_agreement(replacement, self.readout_definitions)
         _check_dose_unit(replacement, self.dose_unit)
-        _check_well_formula(replacement, after)
+        _check_formulas(after)
 
         # Structural-diff guard for non-DRAFT protocols. Cosmetic fields
         # (display_order, precision, unit text) can be edited on unlocked

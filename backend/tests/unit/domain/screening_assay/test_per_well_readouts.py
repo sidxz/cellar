@@ -103,3 +103,38 @@ def test_a_new_version_keeps_the_scope() -> None:
         CalculationScope.COMPOUND,
         WELL,
     ]
+
+
+def test_a_per_well_formula_names_only_readouts_of_the_protocol() -> None:
+    protocol = _protocol(_rd("Tm"))
+    with pytest.raises(ValidationError, match="'TM'"):
+        protocol.add_readout_definition(_per_well("ΔTm", "[Tm] - neg_mean([TM])"))
+    with pytest.raises(ValidationError, match="'Tmm'"):
+        protocol.add_readout_definition(_per_well("ΔTm", "[Tmm] - 1"))
+    with pytest.raises(ValidationError, match="'Tmm'"):
+        _protocol(_rd("Tm"), _per_well("ΔTm", "[Tmm] - neg_mean([Tmm])"))
+
+
+def test_a_per_well_formula_reads_numbers() -> None:
+    protocol = _protocol(_rd("Tm"), _rd("Note", data_type=ReadoutDataType.TEXT))
+    with pytest.raises(ValidationError, match="'Note'"):
+        protocol.add_readout_definition(_per_well("Shift", "[Note] - neg_mean([Note])"))
+
+
+def test_an_edit_that_breaks_a_per_well_formula_reading_it_is_refused() -> None:
+    first = _per_well("Scaled", "[Tm] * 2")
+    tm = _rd("Tm")
+    protocol = _protocol(tm, first, _per_well("Scaled + 1", "[Scaled] + 1"))
+    with pytest.raises(ValidationError, match="'Scaled'"):
+        protocol.update_readout_definition(first.id, calculation_scope=CalculationScope.COMPOUND)
+    with pytest.raises(ValidationError, match="'Tm'"):
+        protocol.update_readout_definition(tm.id, is_calculated=True, calculation_formula="1 + 1")
+
+
+def test_per_well_formulas_may_not_go_round_in_a_circle() -> None:
+    with pytest.raises(ValidationError, match="circle"):
+        _protocol(_rd("Tm"), _per_well("A", "[B] * 2"), _per_well("B", "[A] + [Tm]"))
+    a = _per_well("A", "[Tm] * 2")
+    protocol = _protocol(_rd("Tm"), a, _per_well("B", "[A] + 1"))
+    with pytest.raises(ValidationError, match="circle"):
+        protocol.update_readout_definition(a.id, calculation_formula="[B] * 2")

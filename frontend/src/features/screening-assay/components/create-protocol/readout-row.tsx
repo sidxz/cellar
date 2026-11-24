@@ -26,6 +26,7 @@ import {
   fittedLayer,
   yLayers,
 } from "../../lib/dose-response-curve-check";
+import { perWellSources } from "../../lib/formula-presets";
 import {
   VISIBLE_READOUT_DATA_TYPES,
   WELL_CONC_X,
@@ -287,11 +288,7 @@ export function ReadoutRow({
                           shouldDirty: true,
                         })
                       }
-                      readoutNames={readouts
-                        .filter(
-                          (other, i) => i !== index && other.name.trim() && !other.is_calculated,
-                        )
-                        .map((r) => r.name.trim())}
+                      readoutNames={perWellSources(readouts.filter((_, i) => i !== index))}
                     />
                   )}
                 />

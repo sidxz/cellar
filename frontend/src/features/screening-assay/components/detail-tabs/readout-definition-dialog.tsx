@@ -26,6 +26,7 @@ import {
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { yLayers } from "../../lib/dose-response-curve-check";
+import { perWellSources } from "../../lib/formula-presets";
 import type { ProtocolRef } from "../../lib/formula-tokens";
 import {
   PERCENT_FIT_RANGES,
@@ -911,9 +912,9 @@ export function ReadoutDefinitionDialog({
                     scope={rdCalculationScope}
                     onScope={setRdCalculationScope}
                     onPreset={setRdCalculationFormula}
-                    readoutNames={protocol.readout_definitions
-                      .filter((rd) => rd.id !== editingReadoutId && !rd.is_calculated)
-                      .map((rd) => rd.name)}
+                    readoutNames={perWellSources(
+                      protocol.readout_definitions.filter((rd) => rd.id !== editingReadoutId),
+                    )}
                     disabled={!isAdd && !canRestructure}
                   />
                   <Label>Formula</Label>

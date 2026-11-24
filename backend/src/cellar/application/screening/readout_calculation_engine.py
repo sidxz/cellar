@@ -546,7 +546,9 @@ class ReadoutCalculationEngine:
             formula = rd.calculation_formula or ""
             refs = control_refs(formula)
             bound = bind_control_refs(formula)
-            sources = readouts_named(formula, [n for n in rd_by_name if n != rd.name])
+            # The well's own values: a readout named only inside a control average
+            # (blank_mean([Background])) is read from the controls, not from each well.
+            sources = readouts_named(bound, [n for n in rd_by_name if n != rd.name])
             censored: set[str] = set()
             censored_wells = failed = 0
             for plate_id, wells in plates.items():
@@ -917,7 +919,8 @@ class ReadoutCalculationEngine:
                 for dep_name in calc_names:
                     if dep_name == name:
                         continue
-                    if re.search(rf"\b{re.escape(dep_name)}\b", formula):
+                    # Bracket-aware: "[% of DMSO]" names a readout no \b pattern finds.
+                    if readouts_named(formula, [dep_name]):
                         visit(dep_name)
             finally:
                 in_stack.discard(name)

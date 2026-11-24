@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMULA_PRESETS } from "./formula-presets";
+import { FORMULA_PRESETS, perWellSources } from "./formula-presets";
 
 describe("FORMULA_PRESETS", () => {
   it("offers the common per-well formulas, each for a chosen readout", () => {
@@ -10,5 +10,30 @@ describe("FORMULA_PRESETS", () => {
       ["% of negative control", "100 * [Tm] / neg_mean([Tm])"],
       ["Blank-subtracted", "[Tm] - blank_mean([Tm])"],
     ]);
+  });
+});
+
+describe("perWellSources", () => {
+  it("offers numbers measured per well and other per-well formulas only", () => {
+    const rd = (name: string, over: object = {}) => ({
+      name,
+      data_type: "numeric",
+      is_calculated: false,
+      calculation_scope: "compound",
+      melt_config: null,
+      ...over,
+    });
+    expect(
+      perWellSources([
+        rd("Tm"),
+        rd("Note", { data_type: "text" }),
+        rd("Class", { data_type: "pick_list" }),
+        rd("IC50", { data_type: "dose_response" }),
+        rd("Tm (Unfolding)", { melt_config: { window: "Unfolding" } }),
+        rd("Avg", { is_calculated: true }),
+        rd("ΔTm", { is_calculated: true, calculation_scope: "well" }),
+        rd("  "),
+      ]),
+    ).toEqual(["Tm", "ΔTm"]);
   });
 });

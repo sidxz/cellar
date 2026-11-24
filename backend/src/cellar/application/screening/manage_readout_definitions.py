@@ -83,8 +83,8 @@ class RemoveReadoutDefinitionCommand(Command):
 def _validate_formula(evaluator: FormulaEvaluator, formula: str, names: list[str]) -> None:
     """The formula runs on these readout names; a control average (``neg_mean([Tm])``) is
     bound like a readout. Whether the scope allows control averages is the domain's check."""
-    refs = control_refs(formula)
-    evaluator.validate(bind_control_refs(formula), [*names, *(r.key for r in refs)])
+    keys = [r.key for r in control_refs(formula) if r.readout in names]
+    evaluator.validate(bind_control_refs(formula), [*names, *keys])
 
 
 # Sentinel to distinguish "not provided" from "set to None" in partial updates.
