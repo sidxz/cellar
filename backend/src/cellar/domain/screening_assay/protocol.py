@@ -12,9 +12,11 @@ from datetime import UTC, datetime
 from typing import Any
 from typing import Protocol as TypingProtocol
 
+from cellar.domain.screening_assay.control_functions import control_refs
 from cellar.domain.screening_assay.dose_response_config import DoseResponseConfig
 from cellar.domain.screening_assay.enums import (
     AliasKind,
+    CalculationScope,
     ConditionDataType,
     NameFlag,
     PlateFormat,
@@ -303,6 +305,7 @@ class ReadoutDefinition(Entity):
         normalizations: frozenset[ReadoutNormalization] | None = None,
         is_calculated: bool = False,
         calculation_formula: str | None = None,
+        calculation_scope: CalculationScope = CalculationScope.COMPOUND,
         display_order: int = 0,
         pick_list_values: list[PickListValue | str | dict[str, object]] | None = None,
         dose_response_config: DoseResponseConfig | None = None,
@@ -320,6 +323,22 @@ class ReadoutDefinition(Entity):
         # non-conforming names hydrates cleanly from the database.
         if is_calculated and not calculation_formula:
             raise ValidationError("Calculated readout requires a calculation_formula")
+        calculation_scope = CalculationScope(calculation_scope)
+        if calculation_scope is CalculationScope.WELL:
+            if not is_calculated:
+                raise ValidationError(
+                    f"Only a calculated readout can be worked out for each well ('{name.strip()}')"
+                )
+            if "@" in (calculation_formula or ""):
+                raise ValidationError(
+                    f"A formula worked out for each well cannot use another protocol's "
+                    f"readouts ('{name.strip()}')"
+                )
+        elif control_refs(calculation_formula or ""):
+            raise ValidationError(
+                f"Control averages such as neg_mean() need the formula worked out "
+                f"for each well ('{name.strip()}')"
+            )
 
         if melt_config is not None:
             label = f"Readout '{name.strip()}'"
@@ -386,6 +405,7 @@ class ReadoutDefinition(Entity):
         self.normalizations = resolved_normalizations
         self.is_calculated = is_calculated
         self.calculation_formula = calculation_formula
+        self.calculation_scope = calculation_scope
         self.display_order = display_order
         # Normalize whatever shape came in (list[str] from legacy, list[dict]
         # from JSONB hydration, list[PickListValue] from fresh construction)
@@ -593,6 +613,27 @@ def _carry_curves(
         moved.dose_response_config = moved_cfg
         carried.append(moved)
     return carried
+
+
+def _check_well_formula(definition: ReadoutDefinition, others: list[ReadoutDefinition]) -> None:
+    """A formula worked out for each well reads values measured per well: readouts entered
+    or imported per well, and other per-well formulas. Not a temperature window's values or
+    a per-compound formula's."""
+    if definition.calculation_scope is not CalculationScope.WELL:
+        return
+    for rd in others:
+        if rd.name == definition.name or not _formula_names(
+            definition.calculation_formula, rd.name
+        ):
+            continue
+        per_well = (not rd.is_calculated and rd.melt_config is None) or (
+            rd.calculation_scope is CalculationScope.WELL
+        )
+        if not per_well:
+            raise ValidationError(
+                f"'{definition.name}' is worked out for each well, so it can only use readouts "
+                f"measured per well; '{rd.name}' is not"
+            )
 
 
 def _check_dose_unit(definition: ReadoutDefinition, dose_unit: ConcentrationUnit) -> None:
@@ -823,6 +864,7 @@ class Protocol(AggregateRoot):
         for rd in readout_definitions:
             cls._check_window_agreement(rd, readout_definitions)
             _check_dose_unit(rd, dose_unit)
+            _check_well_formula(rd, readout_definitions)
 
         protocol = cls(
             workspace_id=workspace_id,
@@ -1144,6 +1186,7 @@ class Protocol(AggregateRoot):
         _refuse_curve_problems([*self.readout_definitions, definition], self.readout_definitions)
         self._check_window_agreement(definition, self.readout_definitions)
         _check_dose_unit(definition, self.dose_unit)
+        _check_well_formula(definition, self.readout_definitions)
 
         definition.protocol_id = self.id
         self.readout_definitions.append(definition)
@@ -1305,6 +1348,7 @@ class Protocol(AggregateRoot):
         normalizations: frozenset[ReadoutNormalization] | _UnsetT | None = _UNSET,
         is_calculated: bool | None = None,
         calculation_formula: str | _UnsetT | None = _UNSET,
+        calculation_scope: CalculationScope | None = None,
         display_order: int | None = None,
         pick_list_values: (
             list[PickListValue | str | dict[str, object]] | _UnsetT | None
@@ -1381,6 +1425,9 @@ class Protocol(AggregateRoot):
                 if calculation_formula is _UNSET
                 else calculation_formula  # type: ignore[arg-type]
             ),
+            calculation_scope=(
+                calculation_scope if calculation_scope is not None else existing.calculation_scope
+            ),
             display_order=display_order if display_order is not None else existing.display_order,
             pick_list_values=(
                 existing.pick_list_values if pick_list_values is _UNSET else pick_list_values  # type: ignore[arg-type]
@@ -1406,6 +1453,7 @@ class Protocol(AggregateRoot):
 
         self._check_window_agreement(replacement, self.readout_definitions)
         _check_dose_unit(replacement, self.dose_unit)
+        _check_well_formula(replacement, after)
 
         # Structural-diff guard for non-DRAFT protocols. Cosmetic fields
         # (display_order, precision, unit text) can be edited on unlocked
@@ -1426,6 +1474,8 @@ class Protocol(AggregateRoot):
                 structural.append("is_calculated")
             if replacement.calculation_formula != existing.calculation_formula:
                 structural.append("calculation_formula")
+            if replacement.calculation_scope != existing.calculation_scope:
+                structural.append("calculation_scope")
             if replacement.pick_list_values != existing.pick_list_values:
                 structural.append("pick_list_values")
             if replacement.dose_response_config != existing.dose_response_config:
