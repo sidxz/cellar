@@ -105,7 +105,7 @@ describe("ReadoutRow, the best value", () => {
   it("reads a number highest until another way is chosen", async () => {
     render(<Harness initial={[tm]} />);
     fireEvent.click(screen.getByRole("button", { name: /More options/ }));
-    const best = screen.getByRole("combobox", { name: "Best value" });
+    const best = screen.getByRole("combobox", { name: "Replicate value to use" });
     expect(best).toHaveTextContent("Highest value");
     fireEvent.click(best);
     fireEvent.click(await screen.findByRole("option", { name: "Lowest value" }));

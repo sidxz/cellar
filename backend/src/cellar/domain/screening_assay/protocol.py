@@ -350,8 +350,8 @@ class ReadoutDefinition(Entity):
                 )
             if ReadoutAggregation(aggregation) is ReadoutAggregation.NONE:
                 raise ValidationError(
-                    f"Choose how to combine a compound's wells, for example the mean "
-                    f"('{name.strip()}')"
+                    f"For '{name.strip()}', choose how to combine the values from each "
+                    f"compound's wells (for example, take the mean)."
                 )
         elif control_refs(calculation_formula or ""):
             raise ValidationError(
@@ -416,8 +416,8 @@ class ReadoutDefinition(Entity):
         # (``readout_best.best_direction``). Display only: editable while in use.
         if best_direction and best_direction not in tuple(BestDirection):
             raise ValidationError(
-                f"Best value must be the highest, the lowest or the largest change either way "
-                f"('{name.strip()}')"
+                f"For '{name.strip()}', choose Highest value, Lowest value, or Largest "
+                f"absolute value."
             )
         self.best_direction = BestDirection(best_direction) if best_direction else None
         # Optional documentation — surfaced in the readout-data table

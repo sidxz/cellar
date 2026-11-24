@@ -187,9 +187,9 @@ describe("DesignTab, a common formula in the readout dialog", () => {
     render(<DesignTab protocol={protocol({ readout_definitions: [low] })} protocolId="p1" />);
     fireEvent.click(editButton("Signal"));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("combobox", { name: "Best value" })).toHaveTextContent(
-      "Lowest value",
-    );
+    expect(
+      within(dialog).getByRole("combobox", { name: "Replicate value to use" }),
+    ).toHaveTextContent("Lowest value");
     fireEvent.click(within(dialog).getByRole("button", { name: /^Save/ }));
     expect(update.mutate.mock.calls[0][0].data).toMatchObject({ best_direction: "low" });
   });

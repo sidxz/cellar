@@ -46,7 +46,7 @@ export const FORMULA_PRESETS: readonly FormulaPreset[] = [
     id: "fold-neg",
     label: "Fold change vs negative control",
     formula: (x) => `${ref(x)} / neg_mean(${ref(x)})`,
-    name: (x) => `${x} fold change`,
+    name: (x) => `${x} (fold change vs. negative control)`,
     unit: () => "fold",
   },
   {

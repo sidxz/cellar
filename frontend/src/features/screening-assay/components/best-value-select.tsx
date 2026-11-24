@@ -29,7 +29,7 @@ export function BestValueSelect({
       onValueChange={(v) => onChange(v as BestDirection)}
       disabled={disabled}
     >
-      <SelectTrigger aria-label="Best value">
+      <SelectTrigger aria-label="Replicate value to use">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

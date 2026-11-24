@@ -16,7 +16,7 @@ describe("FORMULA_PRESETS", () => {
     expect(FORMULA_PRESETS.map((p) => [p.name("Tm"), p.unit("°C")])).toEqual([
       ["ΔTm", "°C"],
       ["ΔTm", "°C"],
-      ["Tm fold change", "fold"],
+      ["Tm (fold change vs. negative control)", "fold"],
       ["Tm (% of negative control)", "%"],
       ["Tm, blank-subtracted", "°C"],
     ]);

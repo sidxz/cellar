@@ -266,7 +266,7 @@ export function ReadoutRow({
 
             {rd?.data_type === "numeric" && (
               <div className="grid gap-1">
-                <Label className="text-xs">Best value</Label>
+                <Label className="text-xs">Replicate value to use</Label>
                 <Controller
                   control={form.control}
                   name={`readouts.${index}.best_direction`}

@@ -95,7 +95,10 @@ export function ReadoutDefinitionViewerDialog({
             </div>
             {readoutDef.best_direction && (
               <div className="mt-3">
-                <Field label="Best value" value={selectionLabels[readoutDef.best_direction]} />
+                <Field
+                  label="Replicate value to use"
+                  value={selectionLabels[readoutDef.best_direction]}
+                />
               </div>
             )}
             {readoutDef.is_calculated && readoutDef.calculation_formula && (

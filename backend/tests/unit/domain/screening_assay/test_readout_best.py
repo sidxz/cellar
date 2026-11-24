@@ -117,5 +117,5 @@ def test_a_new_version_keeps_the_best_value():
 def test_an_unknown_best_value_is_refused():
     from cellar.domain.shared.errors import ValidationError
 
-    with pytest.raises(ValidationError, match="largest change"):
+    with pytest.raises(ValidationError, match="Largest absolute value"):
         _delta(best_direction="best")

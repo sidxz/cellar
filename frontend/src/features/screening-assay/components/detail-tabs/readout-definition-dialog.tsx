@@ -975,7 +975,7 @@ export function ReadoutDefinitionDialog({
                 !protocol.readout_definitions.find((rd) => rd.id === editingReadoutId)
                   ?.melt_config && (
                   <div className="space-y-1">
-                    <Label>Best value</Label>
+                    <Label>Replicate value to use</Label>
                     <BestValueSelect value={rdBestDirection} onChange={setRdBestDirection} />
                   </div>
                 )}
