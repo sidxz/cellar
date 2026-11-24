@@ -889,6 +889,10 @@ export function ReadoutDefinitionDialog({
                   value={rdUnit}
                   onChange={setRdUnit}
                   placeholder={isAdd ? "e.g. nM, %, µM" : undefined}
+                  readoutName={rdName}
+                  usedUnits={protocol.readout_definitions
+                    .filter((rd) => rd.id !== editingReadoutId)
+                    .map((rd) => rd.unit ?? "")}
                 />
               </div>
               {/* Calculated toggle — only meaningful for numeric (the

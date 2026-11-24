@@ -7,7 +7,14 @@ import { ReadoutRow } from "./readout-row";
 vi.mock("../../hooks/use-protocol-vocabulary", () => ({
   useProtocolVocabulary: () => ({ data: [] }),
 }));
-vi.mock("@/shared/hooks/use-units", () => ({ useUnits: () => ({ data: [] }) }));
+vi.mock("@/shared/hooks/use-units", () => ({
+  useUnits: () => ({
+    data: [
+      { unit: "µM", group: "Concentration" },
+      { unit: "°C", group: "Temperature" },
+    ],
+  }),
+}));
 
 beforeAll(() => {
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
@@ -110,5 +117,13 @@ describe("ReadoutRow, the best value", () => {
     fireEvent.click(best);
     fireEvent.click(await screen.findByRole("option", { name: "Lowest value" }));
     expect(values()[0].best_direction).toBe("low");
+  });
+});
+
+describe("ReadoutRow, the unit", () => {
+  it("offers °C first for a melting temperature", () => {
+    render(<Harness initial={[{ ...defaultReadout(0), name: "Tm" }]} />);
+    fireEvent.focus(screen.getAllByRole("combobox")[1]);
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent(/^°C/);
   });
 });

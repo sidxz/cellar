@@ -161,7 +161,12 @@ export function ReadoutRow({
                   control={form.control}
                   name={`readouts.${index}.unit`}
                   render={({ field }) => (
-                    <UnitPicker value={field.value} onChange={field.onChange} />
+                    <UnitPicker
+                      value={field.value}
+                      onChange={field.onChange}
+                      readoutName={rd?.name}
+                      usedUnits={readouts.filter((_, i) => i !== index).map((r) => r.unit)}
+                    />
                   )}
                 />
               </div>
