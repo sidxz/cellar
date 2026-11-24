@@ -784,6 +784,9 @@ def register_screening(container: Container) -> None:
             run_repo=SQLAlchemyRunRepository(uow),
             readout_data_repo=SQLAlchemyReadoutDataRepository(uow),
             coverage_reader=SQLAlchemyCollectionCoverageQuery(uow),
+            protocol_repo=SQLAlchemyProtocolRepository(uow),
+            step_repo=SQLAlchemyMeltingStepRepository(uow),
+            curve_repo=SQLAlchemyMeasuredCurveRepository(uow),
         )
 
     container.define(ListRunsWithCounts, _list_runs_with_counts)

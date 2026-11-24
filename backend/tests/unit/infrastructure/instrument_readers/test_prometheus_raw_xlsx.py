@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 import os
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -191,3 +192,7 @@ def test_declares_its_four_signals_in_display_order():
         ("f350", "350 nm"),
         ("scattering", "Scattering"),
     ]
+
+
+def test_the_run_was_recorded_on_its_first_capillarys_start_day():
+    assert READER.read(build_raw_workbook(), "run.xlsx").recorded_on == date(2026, 1, 5)

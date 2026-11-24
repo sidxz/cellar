@@ -102,6 +102,7 @@ def _export(
         ),
         reported=tuple(_reported(c) for c in columns) if reported is None else reported,
         settings={"Start temperature": "20 °C"},
+        recorded_on=date(2026, 1, 5),
     )
 
 
@@ -255,6 +256,7 @@ async def test_success_lists_positions_channels_series_and_readouts():
         (numeric.id, "Melting point", "°C")
     ]
     assert preview.settings == {"Start temperature": "20 °C"}
+    assert preview.recorded_on == date(2026, 1, 5)
     assert preview.warnings == ()
     assert preview.dose_unit == "uM" and h.uow.committed is False
     h.run_repo.find_by_id_in_workspace.assert_awaited_once_with(h.ws, h.run.id)

@@ -12,7 +12,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import openpyxl
@@ -188,6 +188,7 @@ class PrometheusRawXlsxReader:
             curves=tuple(curves),
             reported=_reported(headers, position_rows, channels, raw),
             settings=_settings(position_rows[0][1]),
+            recorded_on=_recorded_on(position_rows[0][1]),
         )
 
 
@@ -242,6 +243,11 @@ def _reported(
         for header, key, kind, ordinal, unit in columns
         if _number(r.get(header))
     )
+
+
+def _recorded_on(first: dict[str, Any]) -> date | None:
+    start = first.get("Start Time")
+    return start.date() if isinstance(start, datetime) else None
 
 
 def _settings(first: dict[str, Any]) -> dict[str, str]:

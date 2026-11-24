@@ -294,3 +294,45 @@ def outside_every_window(
         if s.assigned_window not in names
         and not any(low <= s.value <= high for _, low, high in windows)
     )
+
+
+@dataclass(frozen=True)
+class DeltaTmSummary:
+    """One ΔTm transition of a run at a glance: the reference's Tm, the positive controls'
+    mean ΔTm. None where the run gives no value (no reference peak, no control)."""
+
+    window: str
+    reference_tm: float | None
+    control_delta_tm: float | None
+
+
+def delta_tm_summaries(
+    configs: Sequence[MeltReadoutConfig],
+    wells: Sequence[tuple[uuid.UUID, WellType]],
+    steps: Sequence[StepFact],
+    traced: Collection[tuple[uuid.UUID, str]],
+) -> tuple[DeltaTmSummary, ...]:
+    """Per transition with a ΔTm readout, by its low limit."""
+    windows = {c.window: c for c in configs if c.measure is MeltMeasure.DELTA_TM}
+    controls = {w for w, t in wells if t == WellType.POSITIVE_CONTROL}
+    out = []
+    for c in sorted(windows.values(), key=lambda c: c.low):
+        on_signal = {o.window for o in configs if o.channel_key == c.channel_key}
+        result = evaluate_window(
+            c.window,
+            c.low,
+            c.high,
+            window_positions(wells, steps, c.channel_key, traced),
+            on_signal,
+        )
+        shifts = [
+            p.delta_tm
+            for p in result.positions
+            if p.well_id in controls and p.delta_tm is not None
+        ]
+        out.append(
+            DeltaTmSummary(
+                c.window, result.reference_tm, sum(shifts) / len(shifts) if shifts else None
+            )
+        )
+    return tuple(out)

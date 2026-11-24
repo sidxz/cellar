@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 
 from returns.result import Failure, Result, Success
 
@@ -98,6 +99,7 @@ class InstrumentFilePreview:
     readouts: tuple[ReadoutOption, ...]
     settings: Mapping[str, str]
     warnings: tuple[str, ...]
+    recorded_on: date | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -190,6 +192,7 @@ class PreviewInstrumentFile:
                 ),
                 settings=export.settings,
                 warnings=tuple(warnings),
+                recorded_on=export.recorded_on,
             )
         )
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from returns.result import Failure, Result, Success
@@ -71,6 +72,7 @@ class InstrumentExport:
     curves: tuple[ExportCurve, ...]
     reported: tuple[ReportedValue, ...]
     settings: Mapping[str, str]  # run settings found in the file, for display
+    recorded_on: date | None = None  # the day the instrument ran, when the file says
 
 
 class InstrumentFileError(ValueError):

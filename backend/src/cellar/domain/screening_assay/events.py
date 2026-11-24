@@ -147,6 +147,17 @@ class RunCreated(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class RunDateChanged(DomainEvent):
+    """The run's date moved (an open run takes the day the experiment was recorded). Audited."""
+
+    old_date: str
+    new_date: str
+
+    def audit_changes(self) -> list[tuple[str, str | None, str | None]]:
+        return [("run_date", self.old_date, self.new_date)]
+
+
+@dataclass(frozen=True, kw_only=True)
 class RunCompleted(DomainEvent):
     plate_count: int
     data_point_count: int

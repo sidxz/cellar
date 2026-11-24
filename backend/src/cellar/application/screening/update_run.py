@@ -1,9 +1,10 @@
-"""UpdateRun command — update mutable run fields (qc_metrics, notes)."""
+"""UpdateRun command — update mutable run fields (qc_metrics, notes, conditions, run date)."""
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from returns.result import Failure, Result, Success
@@ -25,6 +26,7 @@ class UpdateRunCommand(Command):
     qc_metrics: dict[str, Any] | object | None = UNSET
     notes: str | object | None = UNSET
     conditions: dict[str, Any] | object | None = UNSET
+    run_date: date | object = UNSET
 
 
 class UpdateRun:
@@ -59,6 +61,8 @@ class UpdateRun:
 
             if fields:
                 run.update(**fields)
+            if isinstance(input.run_date, date):
+                run.change_run_date(input.run_date)
 
             await self._repo.save(run)
             events = await self._uow.commit()

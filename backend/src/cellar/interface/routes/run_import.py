@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 import structlog
@@ -949,6 +949,8 @@ class InstrumentPreviewResponse(BaseModel):
     readouts: list[ReadoutOptionModel]
     settings: dict[str, str]
     warnings: list[str]
+    # The day the instrument ran, when the file says: offered as the run's date.
+    recorded_on: date | None = None
 
     @classmethod
     def from_result(cls, p: InstrumentFilePreview) -> InstrumentPreviewResponse:
@@ -1008,6 +1010,7 @@ class InstrumentPreviewResponse(BaseModel):
             readouts=[ReadoutOptionModel(id=r.id, name=r.name, unit=r.unit) for r in p.readouts],
             settings=dict(p.settings),
             warnings=list(p.warnings),
+            recorded_on=p.recorded_on,
         )
 
 
