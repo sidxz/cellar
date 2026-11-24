@@ -39,6 +39,7 @@ describe("ProtocolNextSteps", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(onPublish).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "New run" })).toBeDisabled();
+    expect(screen.getByText(/instrument file/)).toBeInTheDocument();
   });
 
   it("says Tm, not ΔTm, for a transition that reports Tm only", () => {
@@ -88,6 +89,9 @@ describe("ProtocolNextSteps", () => {
     );
     expect(screen.queryByText(/ΔTm uses/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Publish" })).toBeInTheDocument();
+    // A plate or results file brings this protocol's data, not an instrument file.
+    expect(screen.queryByText(/instrument file/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Start the first run/)).toBeInTheDocument();
   });
 
   it("is gone once the protocol has a run", () => {

@@ -74,7 +74,11 @@ export function ProtocolNextSteps({
           )}
           <li className="flex flex-wrap items-center gap-3">
             <span className="w-4 text-center font-medium text-muted-foreground">{++step}</span>
-            <span className="flex-1">Start the first run and import your instrument file.</span>
+            <span className="flex-1">
+              {transitions.size > 0
+                ? "Start the first run and import your instrument file."
+                : "Start the first run and import its data."}
+            </span>
             <Button
               size="sm"
               variant={draft ? "outline" : "default"}
