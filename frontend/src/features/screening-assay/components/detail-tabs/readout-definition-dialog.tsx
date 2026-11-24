@@ -25,6 +25,7 @@ import {
 } from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
+import { UnitPicker } from "@/shared/components/unit-picker";
 import { yLayers } from "../../lib/dose-response-curve-check";
 import { aggregationForScope, perWellSources } from "../../lib/formula-presets";
 import type { ProtocolRef } from "../../lib/formula-tokens";
@@ -881,9 +882,9 @@ export function ReadoutDefinitionDialog({
             <>
               <div className="space-y-1">
                 <Label>Unit</Label>
-                <Input
+                <UnitPicker
                   value={rdUnit}
-                  onChange={(e) => setRdUnit(e.target.value)}
+                  onChange={setRdUnit}
                   placeholder={isAdd ? "e.g. nM, %, µM" : undefined}
                 />
               </div>
@@ -915,8 +916,12 @@ export function ReadoutDefinitionDialog({
                       setRdCalculationScope(scope);
                       setRdAggregation(aggregationForScope(scope, rdAggregation));
                     }}
-                    onPreset={setRdCalculationFormula}
-                    readoutNames={perWellSources(
+                    onPreset={(choice) => {
+                      setRdCalculationFormula(choice.formula);
+                      if (!rdName.trim()) setRdName(choice.name);
+                      if (!rdUnit.trim() && choice.unit) setRdUnit(choice.unit);
+                    }}
+                    sources={perWellSources(
                       protocol.readout_definitions.filter((rd) => rd.id !== editingReadoutId),
                     )}
                     disabled={!isAdd && !canRestructure}

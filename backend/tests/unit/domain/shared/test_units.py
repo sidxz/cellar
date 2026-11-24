@@ -42,6 +42,10 @@ MICRO = "µ"  # micro sign
         ("days", "d"),
         ("percent", "%"),
         ("deg C", "°C"),
+        # The ordinal indicator a Mac's Option+0 types, the one-character sign, a space.
+        ("\u00baC", "°C"),
+        ("\u2103", "°C"),
+        ("° C", "°C"),
         ("ng*h/mL", "ng·h/mL"),
         ("ng.h/mL", "ng·h/mL"),
         ("  µM  ", f"{MICRO}M"),

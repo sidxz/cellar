@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useForm } from "react-hook-form";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type ProtocolFormValues, defaultReadout } from "./form-values";
 import { ReadoutRow } from "./readout-row";
 
@@ -8,6 +8,13 @@ vi.mock("../../hooks/use-protocol-vocabulary", () => ({
   useProtocolVocabulary: () => ({ data: [] }),
 }));
 vi.mock("@/shared/hooks/use-units", () => ({ useUnits: () => ({ data: [] }) }));
+
+beforeAll(() => {
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
+  if (!Element.prototype.hasPointerCapture)
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+  if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = vi.fn();
+});
 
 type Readout = ProtocolFormValues["readouts"][number];
 
@@ -54,5 +61,37 @@ describe("ReadoutRow, a formula worked out for each well", () => {
     openSecondRow();
     fireEvent.click(screen.getByRole("radio", { name: "For each well" }));
     expect(values()[1]).toMatchObject({ calculation_scope: "well", aggregation: "mean" });
+  });
+});
+
+async function useDifferenceFromNegativeControlOnTm() {
+  fireEvent.click(screen.getByRole("combobox", { name: "Common formula" }));
+  fireEvent.click(
+    await screen.findByRole("option", {
+      name: "Difference from negative control (e.g. ΔTm against DMSO)",
+    }),
+  );
+  fireEvent.click(screen.getByRole("combobox", { name: "Readout for the formula" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Tm" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use formula" }));
+}
+
+describe("ReadoutRow, a common formula", () => {
+  it("names a readout left unnamed and gives it the source's unit", async () => {
+    render(<Harness initial={[tm, calculated({ calculation_formula: "" })]} />);
+    openSecondRow();
+    await useDifferenceFromNegativeControlOnTm();
+    expect(values()[1]).toMatchObject({
+      name: "ΔTm",
+      unit: "°C",
+      calculation_formula: "[Tm] - neg_mean([Tm])",
+    });
+  });
+
+  it("keeps a name and unit already typed", async () => {
+    render(<Harness initial={[tm, calculated({ name: "Delta Tm", unit: "K" })]} />);
+    openSecondRow();
+    await useDifferenceFromNegativeControlOnTm();
+    expect(values()[1]).toMatchObject({ name: "Delta Tm", unit: "K" });
   });
 });

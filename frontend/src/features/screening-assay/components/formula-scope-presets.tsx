@@ -11,17 +11,24 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { useId, useState } from "react";
-import { FORMULA_PRESETS } from "../lib/formula-presets";
+import { FORMULA_PRESETS, type PresetSource } from "../lib/formula-presets";
 
 export type CalculationScope = "compound" | "well";
+
+/** What a common formula fills in: the formula, and the name and unit it suggests. */
+export interface PresetChoice {
+  formula: string;
+  name: string;
+  unit: string | null;
+}
 
 export interface FormulaScopePresetsProps {
   scope: CalculationScope;
   onScope: (scope: CalculationScope) => void;
-  /** Fills the formula field. */
-  onPreset: (formula: string) => void;
+  /** Fills the formula, and the name and unit where the form leaves them empty. */
+  onPreset: (choice: PresetChoice) => void;
   /** Readouts a common formula can be worked out on. */
-  readoutNames: readonly string[];
+  sources: readonly PresetSource[];
   disabled?: boolean;
 }
 
@@ -30,7 +37,7 @@ export function FormulaScopePresets({
   scope,
   onScope,
   onPreset,
-  readoutNames,
+  sources,
   disabled,
 }: FormulaScopePresetsProps) {
   const id = useId();
@@ -86,9 +93,9 @@ export function FormulaScopePresets({
                   <SelectValue placeholder="Readout…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {readoutNames.map((n) => (
-                    <SelectItem key={n} value={n}>
-                      {n}
+                  {sources.map((src) => (
+                    <SelectItem key={src.name} value={src.name}>
+                      {src.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -99,7 +106,12 @@ export function FormulaScopePresets({
                 variant="outline"
                 disabled={!readout}
                 onClick={() => {
-                  onPreset(chosen.formula(readout));
+                  const source = sources.find((src) => src.name === readout);
+                  onPreset({
+                    formula: chosen.formula(readout),
+                    name: chosen.name(readout),
+                    unit: chosen.unit(source?.unit ?? null),
+                  });
                   onScope("well");
                 }}
               >

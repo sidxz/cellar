@@ -12,6 +12,7 @@ vi.mock("@/shared/hooks/use-units", () => ({
       { unit: "µM", group: "Concentration" },
       { unit: "µg/mL", group: "Mass concentration" },
       { unit: "mg/kg", group: "Dose" },
+      { unit: "°C", group: "Temperature" },
     ],
   }),
 }));
@@ -35,7 +36,19 @@ describe("unitMatches", () => {
   });
 });
 
+describe("unitMatches, degrees Celsius without a degree key", () => {
+  it.each(["deg", "degC", "deg C", "\u00baC", "\u2103", "c"])("finds °C for %s", (query) => {
+    expect(unitMatches("°C", query)).toBe(true);
+  });
+});
+
 describe("UnitPicker", () => {
+  it("finds a unit by its group's name", () => {
+    render(<UnitPicker value="temp" onChange={vi.fn()} />);
+    fireEvent.focus(screen.getByRole("combobox"));
+    expect(screen.getByText("°C")).toBeInTheDocument();
+  });
+
   it("suggests the canonical unit for a variant spelling and keeps free text", () => {
     const onChange = vi.fn();
     const { rerender } = render(<UnitPicker value="" onChange={onChange} />);

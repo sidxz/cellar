@@ -286,6 +286,13 @@ def readouts_named(formula: str | None, names: Iterable[str]) -> list[str]:
     return [n for n in names if _formula_names(formula, n)]
 
 
+def readout_name(text: str) -> str:
+    """A readout name as stored: trimmed, and the increment sign a Mac's Option+J types
+    (∆, U+2206) spelled as the Greek Delta (Δ) the forms use, so the two look-alikes are
+    one name."""
+    return text.strip().replace("\u2206", "\u0394")
+
+
 class ReadoutDefinition(Entity):
     """Defines a measurement column for a protocol.
 
@@ -402,7 +409,7 @@ class ReadoutDefinition(Entity):
         )
 
         self.protocol_id = protocol_id
-        self.name = name.strip()
+        self.name = readout_name(name)
         # Optional documentation — surfaced in the readout-data table
         # header tooltip, the import wizard, and the viewer dialog. Pure
         # cosmetic: editable on unlocked ACTIVE since no run-data
@@ -1434,7 +1441,7 @@ class Protocol(AggregateRoot):
 
         existing = self.readout_definitions[idx]
 
-        new_name = (name if name is not None else existing.name).strip()
+        new_name = readout_name(name if name is not None else existing.name)
         if is_reserved_readout_name(new_name):
             raise ValidationError(
                 f"ReadoutDefinition name '{new_name}' collides with a "
@@ -1603,7 +1610,7 @@ class Protocol(AggregateRoot):
             raise NotFoundError("ConditionDefinition", str(definition_id))
 
         existing = self.condition_definitions[idx]
-        new_name = (name if name is not None else existing.name).strip()
+        new_name = readout_name(name if name is not None else existing.name)
         if any(
             cd.name == new_name and cd.id != definition_id for cd in self.condition_definitions
         ):

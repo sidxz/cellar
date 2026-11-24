@@ -11,6 +11,16 @@ describe("FORMULA_PRESETS", () => {
       ["Blank-subtracted", "[Tm] - blank_mean([Tm])"],
     ]);
   });
+
+  it("names each result and gives its unit, from the readout it is worked out on", () => {
+    expect(FORMULA_PRESETS.map((p) => [p.name("Tm"), p.unit("°C")])).toEqual([
+      ["ΔTm", "°C"],
+      ["ΔTm", "°C"],
+      ["Tm fold change", "fold"],
+      ["Tm (% of negative control)", "%"],
+      ["Tm, blank-subtracted", "°C"],
+    ]);
+  });
 });
 
 describe("perWellSources", () => {
@@ -34,7 +44,16 @@ describe("perWellSources", () => {
         rd("ΔTm", { is_calculated: true, calculation_scope: "well" }),
         rd("  "),
       ]),
-    ).toEqual(["Tm", "ΔTm"]);
+    ).toEqual([
+      { name: "Tm", unit: null },
+      { name: "ΔTm", unit: null },
+    ]);
+  });
+
+  it("carries each source's unit", () => {
+    expect(
+      perWellSources([{ name: "Tm", unit: "°C", data_type: "numeric", is_calculated: false }]),
+    ).toEqual([{ name: "Tm", unit: "°C" }]);
   });
 });
 

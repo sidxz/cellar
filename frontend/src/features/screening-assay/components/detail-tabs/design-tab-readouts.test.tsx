@@ -1,6 +1,6 @@
 import type { ReadoutUsageResponse } from "@/shared/lib/api/model";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Protocol } from "../../types";
 import { DesignTab } from "./design-tab";
 
@@ -87,6 +87,13 @@ const row = (name: string) => screen.getByText(name).closest("tr") as HTMLElemen
 const editButton = (name: string) => within(row(name)).getByRole("button", { name: /^Edit/ });
 const deleteButton = (name: string) => within(row(name)).queryByRole("button", { name: "Delete" });
 
+beforeAll(() => {
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
+  if (!Element.prototype.hasPointerCapture)
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+  if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = vi.fn();
+});
+
 beforeEach(() => {
   remove.mutate.mockClear();
   usage.hook.mockReset();
@@ -147,6 +154,27 @@ describe("DesignTab, a readout worked out for each well", () => {
       calculation_scope: "well",
       aggregation: "mean",
     });
+  });
+});
+
+describe("DesignTab, a common formula in the readout dialog", () => {
+  it("names the new readout and gives it the source's unit", async () => {
+    render(<DesignTab protocol={protocol({ status: "draft" })} protocolId="p1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("switch"));
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Common formula" }));
+    fireEvent.click(
+      await screen.findByRole("option", {
+        name: "Difference from negative control (e.g. ΔTm against DMSO)",
+      }),
+    );
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Readout for the formula" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Signal" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Use formula" }));
+    expect(within(dialog).getByDisplayValue("ΔSignal")).toBeInTheDocument();
+    expect(within(dialog).getByDisplayValue("AU")).toBeInTheDocument();
+    expect(within(dialog).getByDisplayValue("[Signal] - neg_mean([Signal])")).toBeInTheDocument();
   });
 });
 

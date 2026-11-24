@@ -1,12 +1,23 @@
-/** Common per-well formulas, each for one chosen readout. Picking one fills the formula; the
- *  scientist can edit it after. */
+/** Common per-well formulas, each for one chosen readout. Picking one fills the formula, and
+ *  the name and unit when those are still empty; the scientist can edit all three after. */
 
 const ref = (x: string) => `[${x}]`;
+const same = (unit: string | null) => unit;
 
 export interface FormulaPreset {
   id: string;
   label: string;
   formula: (readout: string) => string;
+  /** The result's name, so nobody has to find a Δ key. */
+  name: (readout: string) => string;
+  /** The result's unit, from the source readout's. */
+  unit: (sourceUnit: string | null) => string | null;
+}
+
+/** A readout a common formula can be worked out on. */
+export interface PresetSource {
+  name: string;
+  unit: string | null;
 }
 
 export const FORMULA_PRESETS: readonly FormulaPreset[] = [
@@ -14,26 +25,36 @@ export const FORMULA_PRESETS: readonly FormulaPreset[] = [
     id: "minus-neg",
     label: "Difference from negative control (e.g. ΔTm against DMSO)",
     formula: (x) => `${ref(x)} - neg_mean(${ref(x)})`,
+    name: (x) => `Δ${x}`,
+    unit: same,
   },
   {
     id: "minus-ref",
     label: "Difference from reference",
     formula: (x) => `${ref(x)} - ref_mean(${ref(x)})`,
+    name: (x) => `Δ${x}`,
+    unit: same,
   },
   {
     id: "fold-neg",
     label: "Fold change vs negative control",
     formula: (x) => `${ref(x)} / neg_mean(${ref(x)})`,
+    name: (x) => `${x} fold change`,
+    unit: () => "fold",
   },
   {
     id: "percent-neg",
     label: "% of negative control",
     formula: (x) => `100 * ${ref(x)} / neg_mean(${ref(x)})`,
+    name: (x) => `${x} (% of negative control)`,
+    unit: () => "%",
   },
   {
     id: "minus-blank",
     label: "Blank-subtracted",
     formula: (x) => `${ref(x)} - blank_mean(${ref(x)})`,
+    name: (x) => `${x}, blank-subtracted`,
+    unit: same,
   },
 ];
 
@@ -42,12 +63,13 @@ export const FORMULA_PRESETS: readonly FormulaPreset[] = [
 export function perWellSources(
   readouts: readonly {
     name: string;
+    unit?: string | null;
     data_type: string;
     is_calculated: boolean;
     calculation_scope?: string | null;
     melt_config?: unknown;
   }[],
-): string[] {
+): PresetSource[] {
   return readouts
     .filter(
       (rd) =>
@@ -56,7 +78,7 @@ export function perWellSources(
         !rd.melt_config &&
         (!rd.is_calculated || rd.calculation_scope === "well"),
     )
-    .map((rd) => rd.name.trim());
+    .map((rd) => ({ name: rd.name.trim(), unit: rd.unit?.trim() || null }));
 }
 
 /** A per-well readout's values are combined per compound like measured ones, so choosing

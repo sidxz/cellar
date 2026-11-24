@@ -291,12 +291,19 @@ export function ReadoutRow({
                           { shouldDirty: true },
                         );
                       }}
-                      onPreset={(formula) =>
-                        form.setValue(`readouts.${index}.calculation_formula`, formula, {
+                      onPreset={(choice) => {
+                        const now = form.getValues(`readouts.${index}`);
+                        form.setValue(`readouts.${index}.calculation_formula`, choice.formula, {
                           shouldDirty: true,
-                        })
-                      }
-                      readoutNames={perWellSources(readouts.filter((_, i) => i !== index))}
+                        });
+                        if (!now.name.trim()) rename(choice.name);
+                        if (!now.unit.trim() && choice.unit) {
+                          form.setValue(`readouts.${index}.unit`, choice.unit, {
+                            shouldDirty: true,
+                          });
+                        }
+                      }}
+                      sources={perWellSources(readouts.filter((_, i) => i !== index))}
                     />
                   )}
                 />

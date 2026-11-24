@@ -10,7 +10,15 @@ beforeAll(() => {
 });
 
 function renderIt(scope: "compound" | "well" = "compound") {
-  const props = { scope, onScope: vi.fn(), onPreset: vi.fn(), readoutNames: ["Tm", "Signal"] };
+  const props = {
+    scope,
+    onScope: vi.fn(),
+    onPreset: vi.fn(),
+    sources: [
+      { name: "Tm", unit: "°C" },
+      { name: "Signal", unit: null },
+    ],
+  };
   render(<FormulaScopePresets {...props} />);
   return props;
 }
@@ -34,7 +42,11 @@ describe("FormulaScopePresets", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Readout for the formula" }));
     fireEvent.click(await screen.findByRole("option", { name: "Tm" }));
     fireEvent.click(screen.getByRole("button", { name: "Use formula" }));
-    expect(props.onPreset).toHaveBeenCalledWith("[Tm] - neg_mean([Tm])");
+    expect(props.onPreset).toHaveBeenCalledWith({
+      formula: "[Tm] - neg_mean([Tm])",
+      name: "ΔTm",
+      unit: "°C",
+    });
     expect(props.onScope).toHaveBeenCalledWith("well");
   });
 });
