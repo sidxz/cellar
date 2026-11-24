@@ -197,6 +197,7 @@ class Harness:
         self.readout_repo.has_wellless_rows = AsyncMock(return_value=False)
         mols = molecules or {}
         self.molecule_repo = AsyncMock()
+        self.molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
         self.molecule_repo.find_by_identifier = AsyncMock(
             side_effect=lambda ws, identifier: mols.get(identifier)
         )

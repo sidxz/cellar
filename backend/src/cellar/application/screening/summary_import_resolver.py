@@ -4,9 +4,9 @@ The summary (wide-format) import writes one well-less ``ReadoutData`` row per
 ``(compound[/batch], readout-definition)`` cell. Historically it resolved
 ``compound_ref`` only via exact registration-number match, which FAILS for files
 keyed by custom identifiers (e.g. ``SACC-0501058``, stored as a molecule
-*identifier*, not the ``CC-…`` reg number). The PLATE import path already
-resolves identifier-aware, via ``molecule_repo.find_by_identifier`` +
-``resolve_batch_ref``.
+*identifier*, not the ``CC-…`` reg number). Both import paths resolve a
+compound by its registration number, else by identifier (``find_named_compound``),
+and batches via ``resolve_batch_ref``.
 
 This module mirrors that plate path's split:
 
@@ -47,6 +47,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from cellar.application.screening.named_compound import find_named_compound
 from cellar.application.screening.summary_import_models import (
     SummaryColumnMapping,
     UnmatchedCompound,
@@ -98,9 +99,9 @@ async def build_compound_index(
 ) -> dict[str, uuid.UUID]:
     """Resolve every distinct non-empty ``compound_ref`` → ``molecule.id``.
 
-    One ``find_by_identifier`` per distinct ref (distinct refs are cached so a
-    repeated ref never refetches). Identifier-aware: matches name, synonym,
-    external id, OR registration number. Refs that resolve to no molecule are
+    One ``find_named_compound`` per distinct ref (distinct refs are cached so a
+    repeated ref never refetches): the registration number, else a name, synonym
+    or external id. Refs that resolve to no molecule are
     omitted; the planner surfaces them as ``unmatched_compound_refs``.
 
     Mirrors ``import_run_file_mapper._build_compound_index`` (minus the per-
@@ -113,7 +114,7 @@ async def build_compound_index(
         if not ref or ref in seen:
             continue
         seen.add(ref)
-        molecule = await molecule_repo.find_by_identifier(workspace_id, ref)
+        molecule = await find_named_compound(molecule_repo, workspace_id, ref)
         if molecule is not None:
             out[ref] = molecule.id
     return out

@@ -206,6 +206,7 @@ def _build_preview_uc(
     run: Run | None,
     batches_by_ref: dict[str, FakeBatch] | None = None,
     molecules_by_synonym: dict[str, FakeMolecule] | None = None,
+    molecules_by_reg: dict[str, FakeMolecule] | None = None,
     store: InMemoryPreviewStore | None = None,
     protocol: Protocol | None = None,
     plate_templates: dict[uuid.UUID, PlateTemplate] | None = None,
@@ -231,6 +232,11 @@ def _build_preview_uc(
         return (molecules_by_synonym or {}).get(ident)
 
     molecule_repo.find_by_identifier = _find_mol
+
+    async def _find_reg(_ws, reg):
+        return (molecules_by_reg or {}).get(reg)
+
+    molecule_repo.find_by_registration_number = _find_reg
 
     protocol_repo = AsyncMock()
     protocol_repo.find_by_id_in_workspace = AsyncMock(return_value=protocol)
@@ -264,6 +270,7 @@ def _build_import_uc(
     store: InMemoryPreviewStore,
     save_bulk: list | None = None,
     molecules_by_synonym: dict[str, FakeMolecule] | None = None,
+    molecules_by_reg: dict[str, FakeMolecule] | None = None,
     plate_templates: dict[uuid.UUID, PlateTemplate] | None = None,
     existing_readouts: list | None = None,
     upload_attachment=None,
@@ -306,6 +313,11 @@ def _build_import_uc(
         return (molecules_by_synonym or {}).get(ident)
 
     molecule_repo.find_by_identifier = _find_mol
+
+    async def _find_reg(_ws, reg):
+        return (molecules_by_reg or {}).get(reg)
+
+    molecule_repo.find_by_registration_number = _find_reg
 
     if upload_attachment is None:
         upload_attachment = AsyncMock()
@@ -1949,6 +1961,8 @@ def _build_repreview_uc(
     batch_repo.find_by_molecule = AsyncMock(return_value=[])
 
     molecule_repo = AsyncMock()
+
+    molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
     molecule_repo.find_by_identifier = AsyncMock(return_value=None)
 
     protocol_repo = AsyncMock()
@@ -2140,6 +2154,8 @@ class TestAutoCreateMissingBatches:
 
         molecule_repo = AsyncMock()
 
+        molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
+
         async def _find_mol(_ws, ident):
             return mol if ident == "MOL-NAME-X" else None
 
@@ -2212,6 +2228,8 @@ class TestAutoCreateMissingBatches:
         batch_repo.find_by_molecule = AsyncMock(return_value=[])
 
         molecule_repo = AsyncMock()
+
+        molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
 
         async def _find_mol(_ws, ident):
             return mol if ident == "MOL-NAME-X" else None
@@ -2292,6 +2310,8 @@ class TestAutoCreateMissingBatches:
         batch_repo.find_by_external_identifier = AsyncMock(return_value=None)
 
         molecule_repo = AsyncMock()
+
+        molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
 
         async def _find_mol(_ws, ident):
             return mol if ident == "MOL-NAME-X" else None
@@ -2376,6 +2396,8 @@ class TestAutoCreateMissingBatches:
         batch_repo.find_by_molecule = AsyncMock(return_value=[])
 
         molecule_repo = AsyncMock()
+
+        molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
         # compound_ref does NOT resolve
         molecule_repo.find_by_identifier = AsyncMock(return_value=None)
 
@@ -3129,3 +3151,33 @@ class TestPlatformRoleWords:
         disagreement, note = preview.warnings
         assert "Test Layout" in disagreement and "2" in disagreement
         assert "positive control (hit)" in note
+
+
+@pytest.mark.asyncio
+async def test_a_compound_column_of_registration_numbers_resolves_every_well() -> None:
+    """A lab names its compounds by their registration number; it is not an alias row."""
+    auth = FakeAuth()
+    run = _make_run(auth.workspace_id)
+    mol = FakeMolecule(name="CC-061406")
+    uc, _ = _build_preview_uc(
+        run=run,
+        molecules_by_reg={"CC-061406": mol},
+        protocol=_make_protocol(auth.workspace_id, ["Raw Data"]),
+    )
+
+    async def _batches_of(_ws, _molecule_id):
+        return [_FakeInventoryBatch(uuid.uuid4(), _FakeBatchNumber("CC-061406-001"))]
+
+    uc._batch_repo.find_by_molecule = _batches_of
+    result = await uc(
+        PreviewRunFileQuery(
+            workspace_id=auth.workspace_id,
+            run_id=run.id,
+            file_content=b"Compound,Plate,Well,Raw Data\nCC-061406,P1,A1,0.5\nCC-061406,P1,A2,0.4\n",
+            filename="x.csv",
+        ),
+        auth=auth,
+    )
+    preview = result.unwrap()
+    assert preview.unmatched_compound_refs == ()
+    assert preview.errors == ()

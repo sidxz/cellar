@@ -72,11 +72,18 @@ async def test_label_that_names_no_compound_comes_back_as_written_without_one():
     )
 
 
-async def test_registration_number_is_not_an_identifier_here_as_it_is_not_at_import():
+async def test_label_resolves_by_registration_number_as_at_import():
     molecule = _molecule("REG-0001")
     h = Harness(by_reg={"REG-0001": molecule})
-    assert await matches(h, "REG-0001") == (LabelMatch("REG-0001", None),)
-    h.molecule_repo.find_by_registration_number.assert_not_awaited()
+    (match,) = await matches(h, "REG-0001")
+    assert match.compound is not None and match.compound.molecule_id == molecule.id
+
+
+async def test_a_registration_number_wins_over_an_alias_spelled_the_same():
+    own, aliased = _molecule("REG-0001"), _molecule("REG-0002")
+    h = Harness(by_reg={"REG-0001": own}, by_identifier={"REG-0001": aliased})
+    (match,) = await matches(h, "REG-0001")
+    assert match.compound is not None and match.compound.molecule_id == own.id
 
 
 async def test_one_batch_is_filled_and_several_need_a_choice():
