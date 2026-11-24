@@ -96,3 +96,44 @@ async def test_the_scope_of_a_readout_in_use_changes_only_in_a_new_version(
     )
     assert resp.status_code == 409, resp.text
     assert "calculation_scope" in resp.text
+
+
+async def test_recompute_works_out_delta_tm_per_well_and_says_which_plate_lacked_dmso(
+    client: AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    fake_auth: FakeAuth,
+) -> None:
+    ws = fake_auth.workspace_id
+    protocol = await _draft(client, [TM, DELTA_TM])
+    tm = next(rd["id"] for rd in protocol["readout_definitions"] if rd["name"] == "Tm")
+    async with session_factory() as s, s.begin():
+        run = await seed.run(s, ws, uuid.UUID(protocol["id"]), date(2026, 11, 24))
+        one = await seed.plate(s, run, 1, format="96")
+        two = await seed.plate(s, run, 2, format="96")
+        cells = [(one, "A", 1, "negative_control", 57.0), (one, "A", 2, "negative_control", 57.4)]
+        cells += [(one, "B", 1, "sample", 63.6), (two, "A", 1, "sample", 60.0)]
+        sample = None
+        for plate, row, col, role, value in cells:
+            well = await seed.well(s, plate, row, col, well_type=role)
+            mol = uuid.uuid4() if role == "sample" else None
+            await seed.readout(s, ws, run, uuid.UUID(tm), mol, value, well_id=well)  # type: ignore[arg-type]
+            if (plate, row, col) == (one, "B", 1):
+                sample = well
+    resp = await client.post(f"/api/v1/runs/{run}/recompute")
+    assert resp.status_code == 200, resp.text
+    assert (
+        "ΔTm: plate 2 has no negative-control wells with Tm; no ΔTm there."
+        in (resp.json()["fit_warnings"])
+    )
+    async with session_factory() as s:
+        got = (
+            await s.execute(
+                sa.text(
+                    "SELECT value_numeric FROM readout_data rd "
+                    "JOIN readout_definitions d ON d.id = rd.readout_definition_id "
+                    "WHERE rd.well_id = :w AND d.name = 'ΔTm'"
+                ),
+                {"w": sample},
+            )
+        ).scalar_one()
+    assert abs(got - 6.4) < 1e-9

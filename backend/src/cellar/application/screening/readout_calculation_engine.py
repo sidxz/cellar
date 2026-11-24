@@ -14,6 +14,7 @@ Pipeline steps (in order):
 
 from __future__ import annotations
 
+import math
 import re
 import uuid
 from collections import defaultdict
@@ -32,11 +33,17 @@ from cellar.application.screening.fit_dose_response import (
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.inventory.repository import BatchRepository
+from cellar.domain.screening_assay.control_functions import (
+    bind_control_refs,
+    control_refs,
+    control_value,
+)
 from cellar.domain.screening_assay.curve_fitting import (
     ConcentrationResponsePoint,
     CurveFittingService,
 )
 from cellar.domain.screening_assay.enums import (
+    CalculationScope,
     ReadoutAggregation,
     ReadoutDataType,
     WellType,
@@ -54,7 +61,7 @@ from cellar.domain.screening_assay.melt_window import (
 )
 from cellar.domain.screening_assay.plate_normalizer import PlateNormalizer
 from cellar.domain.screening_assay.plate_quality import PlateQualityCalculator
-from cellar.domain.screening_assay.protocol import Protocol, ReadoutDefinition
+from cellar.domain.screening_assay.protocol import Protocol, ReadoutDefinition, readouts_named
 from cellar.domain.screening_assay.readout_data import ReadoutData
 from cellar.domain.screening_assay.replicate_aggregator import ReplicateAggregator
 from cellar.domain.screening_assay.repository import (
@@ -67,6 +74,7 @@ from cellar.domain.screening_assay.repository import (
 )
 from cellar.domain.screening_assay.run import Run
 from cellar.domain.shared.aggregation_types import ValueQualifier
+from cellar.domain.shared.enums import Qualifier
 from cellar.domain.shared.errors import DomainError, NotFoundError, ValidationError
 from cellar.domain.shared.value_objects import QualifiedValue
 
@@ -103,8 +111,21 @@ class ComputeRunResult:
     """
 
     computed_readouts: list[ReadoutData]
+    # Also carries the per-well formulas' warnings (missing controls, wells or compounds
+    # without a value), so every caller that shows fit warnings shows them too.
     fit_warnings: list[str] = field(default_factory=list)
     fit_notes: list[str] = field(default_factory=list)
+
+
+_CENSORED = frozenset(
+    {Qualifier.LESS_THAN, Qualifier.GREATER_THAN, Qualifier.LESS_EQUAL, Qualifier.GREATER_EQUAL}
+)
+_ROLE_WORDS = {
+    WellType.NEGATIVE_CONTROL: "negative-control",
+    WellType.POSITIVE_CONTROL: "positive-control",
+    WellType.REFERENCE: "reference",
+    WellType.BLANK: "blank",
+}
 
 
 class ReadoutCalculationEngine:
@@ -319,6 +340,15 @@ class ReadoutCalculationEngine:
             await self._run_repo.save(run)
 
         # ------------------------------------------------------------------
+        # 4.55. Calculated readouts worked out per well, against each plate's controls
+        # ------------------------------------------------------------------
+        try:
+            per_well_rows, calc_warnings = self._per_well_rows(run, protocol, raw_data, rd_by_name)
+        except ValidationError as e:
+            return Failure(e)
+        computed.extend(per_well_rows)
+
+        # ------------------------------------------------------------------
         # 4.6. Tm and ΔTm per temperature window
         # ------------------------------------------------------------------
         window_rows, series_rows = await self._window_rows(run, protocol, workspace_id)
@@ -332,7 +362,7 @@ class ReadoutCalculationEngine:
         plate_qc_wells = {w.id for w in run.wells if w.well_type != WellType.SAMPLE}
         source_rows = [
             r
-            for r in raw_data + window_rows
+            for r in raw_data + window_rows + per_well_rows
             if not r.is_outlier and r.well_id not in plate_qc_wells
         ]
 
@@ -342,7 +372,7 @@ class ReadoutCalculationEngine:
         aggregated_values: dict[uuid.UUID, dict[str, float]] = defaultdict(dict)
 
         for rd in protocol.readout_definitions:
-            if rd.is_calculated:
+            if rd.is_calculated and rd.calculation_scope is not CalculationScope.WELL:
                 continue
 
             # Per-molecule aggregation is meaningless for control-well readouts
@@ -379,8 +409,14 @@ class ReadoutCalculationEngine:
             rd
             for rd in protocol.readout_definitions
             if rd.is_calculated
+            and rd.calculation_scope is CalculationScope.COMPOUND
             and rd.calculation_formula
             and not _CROSS_PROTOCOL_RE.search(rd.calculation_formula)
+        ]
+        per_well_names = [
+            rd.name
+            for rd in protocol.readout_definitions
+            if rd.calculation_scope is CalculationScope.WELL
         ]
 
         if calculated_defs:
@@ -397,7 +433,13 @@ class ReadoutCalculationEngine:
                     representative_by_mol[r.molecule_id] = r
 
             for rd in sorted_defs:
+                # A compound whose plate gave no per-well value is skipped, not fatal.
+                needs = readouts_named(rd.calculation_formula, per_well_names)
+                skipped = 0
                 for mol_id, bindings in aggregated_values.items():
+                    if any(n not in bindings for n in needs):
+                        skipped += 1
+                        continue
                     try:
                         value = self._formula_evaluator.run(
                             rd.calculation_formula,  # type: ignore[arg-type]
@@ -422,6 +464,11 @@ class ReadoutCalculationEngine:
 
                     # Make the computed value available for downstream formulas
                     bindings[rd.name] = value
+                if skipped:
+                    calc_warnings.append(
+                        f"{rd.name}: {skipped} {'compound' if skipped == 1 else 'compounds'} "
+                        f"skipped (no {', '.join(needs)})."
+                    )
 
         # ------------------------------------------------------------------
         # 7.5. Auto-fit dose-response curves
@@ -456,9 +503,125 @@ class ReadoutCalculationEngine:
 
         return Success(
             ComputeRunResult(
-                computed_readouts=computed, fit_warnings=fit_warnings, fit_notes=fit_notes
+                computed_readouts=computed,
+                fit_warnings=[*calc_warnings, *fit_warnings],
+                fit_notes=fit_notes,
             )
         )
+
+    def _per_well_rows(
+        self,
+        run: Run,
+        protocol: Protocol,
+        raw_data: list[ReadoutData],
+        rd_by_name: dict[str, ReadoutDefinition],
+    ) -> tuple[list[ReadoutData], list[str]]:
+        """Each per-well calculated readout for every non-blank well with all its source
+        values, using the same plate's control averages (outliers and censored values left
+        out). A plate missing a needed control gets no value; a censored source or a formula
+        that cannot be worked out leaves that well without one. Each is said in a warning."""
+        defs = [
+            rd
+            for rd in protocol.readout_definitions
+            if rd.is_calculated
+            and rd.calculation_scope is CalculationScope.WELL
+            and rd.calculation_formula
+        ]
+        if not defs:
+            return [], []
+        names = {rd.id: rd.name for rd in protocol.readout_definitions}
+        # readout name -> well id -> its row (raw first, then each per-well result)
+        by_name: dict[str, dict[uuid.UUID, ReadoutData]] = defaultdict(dict)
+        for r in raw_data:
+            if r.well_id is not None and r.value is not None and r.readout_definition_id in names:
+                by_name[names[r.readout_definition_id]][r.well_id] = r
+        plates: dict[uuid.UUID, list[Any]] = defaultdict(list)
+        for w in run.wells:
+            plates[w.plate_id].append(w)
+        plate_number = {p.id: p.plate_number for p in run.plates}
+
+        rows: list[ReadoutData] = []
+        warnings: list[str] = []
+        for rd in self._topological_sort(defs, rd_by_name):
+            formula = rd.calculation_formula or ""
+            refs = control_refs(formula)
+            bound = bind_control_refs(formula)
+            sources = readouts_named(formula, [n for n in rd_by_name if n != rd.name])
+            censored: set[str] = set()
+            censored_wells = failed = 0
+            for plate_id, wells in plates.items():
+                stats: dict[str, float] = {}
+                for ref in refs:
+                    src = by_name.get(ref.readout, {})
+                    values = [
+                        src[w.id].value.value  # type: ignore[union-attr]
+                        for w in wells
+                        if w.well_type == ref.role
+                        and w.id in src
+                        and not src[w.id].is_outlier
+                        and src[w.id].value.qualifier not in _CENSORED  # type: ignore[union-attr]
+                    ]
+                    value = control_value(values, ref.stat)
+                    if value is None:
+                        warnings.append(
+                            f"{rd.name}: plate {plate_number.get(plate_id, '?')} has no "
+                            f"{_ROLE_WORDS[ref.role]} wells with {ref.readout}; "
+                            f"no {rd.name} there."
+                        )
+                        break
+                    stats[ref.key] = value
+                else:
+                    for w in wells:
+                        if w.well_type == WellType.BLANK or not sources:
+                            continue
+                        found = [by_name.get(n, {}).get(w.id) for n in sources]
+                        if any(f is None for f in found):
+                            continue
+                        held = [f for f in found if f is not None]
+                        hot = [
+                            n
+                            for n, f in zip(sources, held, strict=True)
+                            if f.value.qualifier in _CENSORED  # type: ignore[union-attr]
+                        ]
+                        if hot:
+                            censored.update(hot)
+                            censored_wells += 1
+                            continue
+                        bindings = {
+                            n: f.value.value  # type: ignore[union-attr]
+                            for n, f in zip(sources, held, strict=True)
+                        } | stats
+                        try:
+                            result = self._formula_evaluator.run(bound, bindings)
+                        except DomainError:
+                            failed += 1
+                            continue
+                        if not math.isfinite(result):
+                            failed += 1
+                            continue
+                        first = held[0]
+                        row = ReadoutData(
+                            workspace_id=run.workspace_id,
+                            run_id=run.id,
+                            well_id=w.id,
+                            molecule_id=first.molecule_id,
+                            batch_id=first.batch_id,
+                            readout_definition_id=rd.id,
+                            value=QualifiedValue(value=result),
+                            is_outlier=first.is_outlier,
+                            is_computed=True,
+                        )
+                        rows.append(row)
+                        by_name[rd.name][w.id] = row
+            if skipped := censored_wells + failed:
+                reasons = [f"censored {n}" for n in sorted(censored)]
+                if failed:
+                    reasons.append("the formula could not be worked out")
+                warnings.append(
+                    f"{rd.name}: {skipped} {'well' if skipped == 1 else 'wells'} had no value "
+                    f"({', '.join(reasons)})."
+                )
+        return rows, warnings
 
     async def _edited_curves(
         self, run: Run, protocol: Protocol, fit_overrides: FitOverrides | None

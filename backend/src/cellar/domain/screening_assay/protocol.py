@@ -6,7 +6,7 @@ import copy
 import math
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -279,6 +279,11 @@ def _formula_names(formula: str | None, name: str) -> bool:
         return True
     bare = _FORMULA_QUOTED_RE.sub(" ", formula)
     return name.isidentifier() and bool(re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", bare))
+
+
+def readouts_named(formula: str | None, names: Iterable[str]) -> list[str]:
+    """The readouts among ``names`` that ``formula`` refers to, in the order given."""
+    return [n for n in names if _formula_names(formula, n)]
 
 
 class ReadoutDefinition(Entity):
