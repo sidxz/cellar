@@ -29,6 +29,18 @@ export interface PivotRow {
 export const valueKey = (defId: string, isComputed: boolean) =>
   `${defId}::${isComputed ? "c" : "r"}`;
 
+/** A dose-response readout's reported endpoint on this row: its well-less, non-outlier value
+ *  (a summary import), read only when the compound has no fitted curve for that readout.
+ *  The curve wins when there is one (rule D1, as campaigns and search read it). */
+export function reportedEndpoint(
+  row: Pick<PivotRow, "values" | "curves">,
+  defId: string,
+): ReadoutData | null {
+  if (row.curves.has(defId)) return null;
+  const value = row.values.get(valueKey(defId, false));
+  return value && !value.well_id && value.value_numeric != null && !value.is_outlier ? value : null;
+}
+
 /** The engine writes is_computed rows for a readout that is calculated, normalized, or read
  *  from a temperature window. */
 export function hasComputedLayer(

@@ -8,7 +8,7 @@ import { ReadoutDataTable } from "./readout-data-table";
 
 afterEach(cleanup);
 
-// Renders each row's raw readout cells as the grid would, without AG Grid.
+// Renders each row's readout cells as the grid would, without AG Grid.
 vi.mock("@/shared/components/data-grid/data-grid", () => ({
   DataGrid: ({
     rowData,
@@ -21,7 +21,7 @@ vi.mock("@/shared/components/data-grid/data-grid", () => ({
             .flatMap((column) =>
               "children" in column ? (column.children as ColDef<PivotRow>[]) : [column],
             )
-            .filter((c) => c.colId?.endsWith("::raw"))
+            .filter((c) => c.colId?.startsWith("rd-"))
             .map((c) => (
               <span key={c.colId}>
                 {(c.cellRenderer as (p: { data: PivotRow }) => ReactNode)({ data: row })}
@@ -64,13 +64,20 @@ vi.mock("../hooks/use-readout-data", () => ({
 }));
 vi.mock("../hooks/use-dose-response", () => ({ useDoseResponseByRun: () => ({ data: [] }) }));
 vi.mock("../hooks/use-plate-setup", () => ({ usePlateMap: () => ({ data: undefined }) }));
+const NUMERIC_IC50 = {
+  id: "rd-1",
+  name: "IC50",
+  unit: "µM",
+  data_type: "numeric",
+  is_calculated: false,
+};
+const protocolReadouts = vi.hoisted(() => ({ current: null as unknown[] | null }));
+afterEach(() => {
+  protocolReadouts.current = null;
+});
 vi.mock("../hooks/use-protocols", () => ({
   useProtocol: () => ({
-    data: {
-      readout_definitions: [
-        { id: "rd-1", name: "IC50", unit: "µM", data_type: "numeric", is_calculated: false },
-      ],
-    },
+    data: { readout_definitions: protocolReadouts.current ?? [NUMERIC_IC50] },
   }),
 }));
 
@@ -108,5 +115,35 @@ describe("ReadoutDataTable outlier filter", () => {
     expect(screen.queryByRole("button", { name: /Outliers/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("CPD-1")).toBeInTheDocument();
     expect(screen.getByTestId("CPD-2")).toBeInTheDocument();
+  });
+});
+
+describe("ReadoutDataTable reported endpoints", () => {
+  it("shows a summary value on a dose-response readout as reported, in its primary intercept", () => {
+    protocolReadouts.current = [
+      {
+        id: "rd-dr",
+        name: "CC50",
+        unit: "µM",
+        data_type: "dose_response",
+        is_calculated: false,
+        dose_response_config: {
+          intercepts: [
+            { kind: "ic", level: 50, basis: "relative_percent", label: null },
+            { kind: "ic", level: 90, basis: "relative_percent", label: null },
+          ],
+        },
+      },
+    ];
+    readoutRows.current = [
+      readout("CPD-1", { readout_definition_id: "rd-dr", value_numeric: 48 }),
+      readout("CPD-2", { readout_definition_id: "rd-dr", value_numeric: 50, value_qualifier: ">" }),
+    ];
+    render(<ReadoutDataTable runId="run-1" protocolId="proto-1" />);
+
+    const first = screen.getByTestId("CPD-1");
+    expect(first).toHaveTextContent("48.000");
+    expect(within(first).getAllByText("reported")).toHaveLength(1);
+    expect(screen.getByTestId("CPD-2")).toHaveTextContent(">50.000");
   });
 });

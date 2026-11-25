@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { DoseResponseCurve, ReadoutData, ReadoutDefinition } from "../types";
-import { hasComputedLayer, hasRawLayer, pivotReadoutData, valueKey } from "./readout-data-pivot";
+import {
+  hasComputedLayer,
+  hasRawLayer,
+  pivotReadoutData,
+  reportedEndpoint,
+  valueKey,
+} from "./readout-data-pivot";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -285,5 +291,29 @@ describe("readout layers", () => {
     expect([hasRawLayer(norm), hasComputedLayer(norm)]).toEqual([true, true]);
     const calc = def({ is_calculated: true });
     expect([hasRawLayer(calc), hasComputedLayer(calc)]).toEqual([false, true]);
+  });
+});
+
+describe("reportedEndpoint", () => {
+  const summary = (overrides: Partial<ReadoutData> = {}) =>
+    makeRow({ well_id: null, readout_definition_id: "dr-def", value_numeric: 48, ...overrides });
+  const lookup = (curves: DoseResponseCurve[] = []) =>
+    new Map([["dr-def", new Map(curves.map((c) => [`${c.molecule_id}::${c.batch_id}`, c]))]]);
+
+  it("reads a summary value on a dose-response readout with no curve", () => {
+    const [row] = pivotReadoutData([summary()], lookup());
+    expect(reportedEndpoint(row, "dr-def")?.value_numeric).toBe(48);
+  });
+
+  it("gives way to the compound's fitted curve", () => {
+    const [row] = pivotReadoutData([summary()], lookup([makeCurve()]));
+    expect(reportedEndpoint(row, "dr-def")).toBeNull();
+  });
+
+  it("never reads a per-well value or an outlier as an endpoint", () => {
+    const [wellRow] = pivotReadoutData([summary({ well_id: "well-1" })], lookup());
+    expect(reportedEndpoint(wellRow, "dr-def")).toBeNull();
+    const [outlier] = pivotReadoutData([summary({ is_outlier: true })], lookup());
+    expect(reportedEndpoint(outlier, "dr-def")).toBeNull();
   });
 });
