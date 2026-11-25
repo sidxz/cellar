@@ -29,7 +29,7 @@ export function AcceptAllPeaks({
   if (steps.length === 0 && !note) return null;
   const reviewLabel = accept.isPending
     ? "Marking…"
-    : `Mark ${steps.length} ${steps.length === 1 ? "peak" : "peaks"} reviewed`;
+    : `Mark ${steps.length} ${steps.length === 1 ? "peak" : "peaks"} as checked`;
   if (menu)
     return (
       <div className="text-xs">
@@ -43,7 +43,7 @@ export function AcceptAllPeaks({
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 space-y-3">
               <p className="text-sm font-medium">Bulk peak review</p>
-              <p className="text-xs text-muted-foreground">{`Every unreviewed peak that gives a Tm on ${channelLabel ?? channel ?? "this signal"}, in all transitions, including the reference and controls. Positions with peak issues are left out.`}</p>
+              <p className="text-xs text-muted-foreground">{`Marks every unchecked peak that gives a Tm on ${channelLabel ?? channel ?? "this signal"} as checked, in every transition, including the reference and controls. Positions with peak issues are skipped.`}</p>
               <Button
                 type="button"
                 variant="outline"
@@ -70,7 +70,7 @@ export function AcceptAllPeaks({
           disabled={accept.isPending || !!analysis.edit_refusal}
           title={
             analysis.edit_refusal ??
-            "Marks every peak that gives a Tm on this signal as reviewed. Positions that need a look are left out."
+            "Marks every peak that gives a Tm on this signal as checked. Positions with peak issues are skipped."
           }
           onClick={() => accept.mutate({ steps })}
         >

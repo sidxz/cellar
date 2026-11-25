@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -46,6 +47,7 @@ from cellar.application.screening.set_run_hit_criteria import (
 from cellar.application.screening.update_run import UpdateRunCommand
 from cellar.application.shared.sentinel import UNSET
 from cellar.domain.screening_assay.enums import HolderKind
+from cellar.domain.screening_assay.melt_window import DeltaTmSummary
 from cellar.domain.screening_assay.run import Run
 from cellar.interface.dependencies import (
     AddRunCollectionDep,
@@ -106,6 +108,14 @@ async def _run_collections(
 # ---------------------------------------------------------------------------
 
 
+class DeltaTmSummaryResponse(BaseModel):
+    """A thermal run's ΔTm transition at a glance (the protocol's run list only)."""
+
+    window: str
+    reference_tm: float | None
+    control_delta_tm: float | None
+
+
 class RunResponse(BaseModel):
     id: uuid.UUID
     workspace_id: uuid.UUID
@@ -136,6 +146,8 @@ class RunResponse(BaseModel):
     hit_criteria_set_at: datetime | None = None
     targets: list[TargetRefResponse] = []
     collections: list[CollectionCoverageResponse] = []
+    # Filled by the protocol's run list for a thermal shift protocol; empty elsewhere.
+    delta_tm_summaries: list[DeltaTmSummaryResponse] = []
 
     @classmethod
     def from_domain(
@@ -145,6 +157,7 @@ class RunResponse(BaseModel):
         molecule_count: int = 0,
         targets: list[TargetRefResponse] | None = None,
         collections: list[CollectionCoverageResponse] | None = None,
+        delta_tm: Sequence[DeltaTmSummary] = (),
     ) -> RunResponse:
         plate_barcodes = [p.barcode.value for p in r.plates if getattr(p, "barcode", None)]
         return cls(
@@ -181,6 +194,14 @@ class RunResponse(BaseModel):
             hit_criteria_set_at=r.hit_criteria_set_at,
             targets=targets or [],
             collections=collections or [],
+            delta_tm_summaries=[
+                DeltaTmSummaryResponse(
+                    window=d.window,
+                    reference_tm=d.reference_tm,
+                    control_delta_tm=d.control_delta_tm,
+                )
+                for d in delta_tm
+            ],
         )
 
 
@@ -223,6 +244,8 @@ class UpdateRunRequest(BaseModel):
     qc_metrics: dict[str, Any] | None = None
     notes: str | None = None
     conditions: dict[str, Any] | None = None
+    # The day the experiment ran; changes only while the run is draft or in progress.
+    run_date: date | None = None
 
 
 class SetHitCriteriaRequest(BaseModel):
@@ -286,6 +309,7 @@ async def list_runs_by_protocol(
             molecule_count=item.molecule_count,
             targets=[TargetRefResponse.from_ref(t) for t in item.targets],
             collections=[CollectionCoverageResponse.from_coverage(c) for c in item.collections],
+            delta_tm=item.delta_tm,
         )
         for item in result_to_response(result)
     ]
@@ -325,6 +349,7 @@ async def update_run(
         qc_metrics=body.qc_metrics if "qc_metrics" in body.model_fields_set else UNSET,
         notes=body.notes if "notes" in body.model_fields_set else UNSET,
         conditions=body.conditions if "conditions" in body.model_fields_set else UNSET,
+        run_date=body.run_date if body.run_date is not None else UNSET,
     )
     result = await uc(cmd, auth=auth)
     run = result_to_response(result)

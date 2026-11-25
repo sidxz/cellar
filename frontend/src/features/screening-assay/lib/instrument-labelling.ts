@@ -135,10 +135,51 @@ export function labellingSummary(
   return {
     used: used.length,
     unused: draft.positions.length - used.length,
-    withoutBatch: used.filter((p) => !p.batchId).length,
+    // A reference (the protein with no compound) and a blank have no batch to choose.
+    withoutBatch: used.filter(
+      (p) => !p.batchId && p.wellType !== "reference" && p.wellType !== "blank",
+    ).length,
     curves: used.length * preview.channels.length,
     values,
   };
+}
+
+/** Used positions with nothing said about them (no label, note, compound, batch, dose or role
+ *  but sample): likely empty capillaries, offered to mark unused. */
+export function unlabelledUsed(rows: readonly LabellingRow[]): string[] {
+  return rows
+    .filter(
+      (r) =>
+        r.used &&
+        r.wellType === "sample" &&
+        !r.label.trim() &&
+        !r.note.trim() &&
+        !r.moleculeId &&
+        !r.batchId &&
+        !r.dose.trim(),
+    )
+    .map((r) => r.key);
+}
+
+// Words labs use for the protein with no compound. Whole words only ("apo", not "Apomorphine").
+const REFERENCE_WORDS =
+  /\b(dmso|vehicle|apo|(protein|target|dna|rna) (alone|only)|no (compound|ligand))\b/i;
+
+/** The first position whose label reads like a reference: a suggestion to show, never applied
+ *  on its own. */
+export function suggestReference(
+  rows: readonly { key: string; label: string | null }[],
+): string | undefined {
+  return rows.find((r) => r.label && REFERENCE_WORDS.test(r.label))?.key;
+}
+
+/** The day the file was recorded, when the run is dated otherwise; null when nothing to offer. */
+export function fileDateOffer(
+  preview: Pick<InstrumentPreview, "recorded_on">,
+  runDate: string,
+): string | null {
+  const day = preview.recorded_on ?? null;
+  return day && day !== runDate ? day : null;
 }
 
 /** Why the run cannot take an instrument file, or null when it can. */
@@ -152,4 +193,21 @@ export function instrumentFileRefusal(run: Pick<Run, "is_locked" | "status">): s
 
 export function canImportInstrumentFile(run: Pick<Run, "is_locked" | "status">): boolean {
   return instrumentFileRefusal(run) === null;
+}
+
+/** A melt (thermal shift) file: one of its signals runs over temperature. */
+export function isMeltPreview(preview: Pick<InstrumentPreview, "channels">): boolean {
+  return preview.channels.some((c) => c.x_unit === "°C" || c.x_unit === "degC");
+}
+
+/** The picked position becomes the reference (the protein alone ΔTm is measured against); one
+ *  that was the reference becomes a sample. Controls and blanks keep their role. */
+export function withReference<T extends LabellingRow>(rows: T[], key: string): T[] {
+  return rows.map((r) =>
+    r.key === key
+      ? { ...r, wellType: "reference" as WellType }
+      : r.wellType === "reference"
+        ? { ...r, wellType: "sample" as WellType }
+        : r,
+  );
 }

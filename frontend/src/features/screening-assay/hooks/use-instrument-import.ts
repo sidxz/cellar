@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { API_V1, customInstance } from "@/shared/lib/api/custom-instance";
 import { STALE_TIME } from "@/shared/lib/query-defaults";
@@ -50,6 +51,19 @@ export function useInstrumentFileFormats() {
       }),
     staleTime: STALE_TIME.STATIC,
   });
+}
+
+/** The signals the instrument files can carry (each once, in the formats' order): a
+ *  transition's signal can be chosen before any run has traces. */
+export function useInstrumentSignals(): { key: string; label: string }[] {
+  const { data } = useInstrumentFileFormats();
+  return useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const f of data?.formats ?? []) {
+      for (const s of f.signals ?? []) if (!seen.has(s.key)) seen.set(s.key, s.label);
+    }
+    return [...seen].map(([key, label]) => ({ key, label }));
+  }, [data]);
 }
 
 /** Read an instrument file and propose a labelling. Writes nothing.

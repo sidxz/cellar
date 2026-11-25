@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state: { plateMap: unknown; canEdit: boolean; protocol: unknown } = {
+const state: {
+  plateMap: unknown;
+  canEdit: boolean;
+  protocol: unknown;
+  readoutRows?: unknown[];
+} = {
   plateMap: undefined,
   canEdit: true,
   protocol: undefined,
@@ -9,6 +14,11 @@ const state: { plateMap: unknown; canEdit: boolean; protocol: unknown } = {
 
 vi.mock("../hooks/use-plate-setup", () => ({
   usePlateMap: () => ({ data: state.plateMap, isLoading: state.plateMap === undefined }),
+}));
+vi.mock("../hooks/use-readout-data", () => ({
+  useReadoutDataByRun: (runId?: string) => ({
+    data: runId ? (state.readoutRows ?? []) : undefined,
+  }),
 }));
 vi.mock("../hooks/use-dose-response", () => ({ useDoseResponseByRun: () => ({ data: [] }) }));
 vi.mock("../hooks/use-protocols", () => ({
@@ -21,7 +31,24 @@ vi.mock("@/features/attachment", () => ({
 vi.mock("@/shared/hooks/use-current-user", () => ({ useCanEdit: () => state.canEdit }));
 vi.mock("./edit-qc-metrics-dialog", () => ({ EditQcMetricsDialog: () => null }));
 vi.mock("./grid-import-dialog", () => ({ GridImportDialog: () => null }));
-vi.mock("./instrument-import-wizard", () => ({ InstrumentImportWizard: () => null }));
+vi.mock("./instrument-import-wizard", () => ({
+  InstrumentImportWizard: ({ open }: { open: boolean }) =>
+    open ? <div>Instrument import wizard</div> : null,
+}));
+vi.mock("../hooks/use-instrument-import", () => ({
+  useInstrumentFileFormats: () => ({
+    data: {
+      formats: [
+        {
+          id: "nanotemper-prometheus-raw-xlsx",
+          label: "NanoTemper Prometheus raw export (.xlsx)",
+          hint: "Export the raw data from the instrument's software as an Excel workbook.",
+          signals: [{ key: "ratio", label: "Ratio 350/330" }],
+        },
+      ],
+    },
+  }),
+}));
 vi.mock("./plate-heatmap", () => ({ PlateHeatmap: () => null }));
 vi.mock("./plate-map-viewer", () => ({
   PlateMapViewer: ({ plate }: { plate: { plate_number: number } }) => (
@@ -230,6 +257,37 @@ describe("RunDataPanel holder awareness", () => {
     );
   });
 
+  it("says on Readouts how many traced positions have no batch, and where their values are", () => {
+    state.protocol = { readout_definitions: [{ data_type: "numeric" }] };
+    const well = (id: string, well_type: string, batch_id: string | null) => ({
+      well_id: id,
+      well_type,
+      batch_id,
+    });
+    state.plateMap = {
+      ...plateMap("cassette", true),
+      plates: [
+        {
+          plate_id: "pl1",
+          plate_number: 1,
+          holder_kind: "cassette",
+          wells: [
+            well("w1", "reference", null),
+            well("w2", "blank", null),
+            well("w3", "sample", null),
+            well("w4", "positive_control", null),
+            well("w5", "sample", "b1"),
+          ],
+        },
+      ],
+    };
+    render(<RunDataPanel run={run} />);
+    selectTab("Readouts");
+    expect(
+      screen.getByText("This table omits 2 positions without a batch. See their values on Traces."),
+    ).toBeInTheDocument();
+  });
+
   it("keeps Plates and no Traces view for a plate run without curves", () => {
     render(<RunDataPanel run={run} />);
     expect(screen.getByRole("tab", { name: "Plates" })).toBeInTheDocument();
@@ -311,5 +369,49 @@ describe("RunDataPanel holder awareness", () => {
     expect(screen.queryByRole("button", { name: /^import$/i })).not.toBeInTheDocument();
     selectTab("Quality");
     expect(screen.queryByRole("button", { name: "Edit Metrics" })).not.toBeInTheDocument();
+  });
+});
+
+describe("RunDataPanel on an empty thermal run", () => {
+  const thermal = {
+    readout_definitions: [
+      { name: "Tm (Unfolding)", data_type: "numeric", melt_config: { window: "Unfolding" } },
+    ],
+  };
+
+  it("starts with the instrument import instead of an empty table", () => {
+    state.protocol = thermal;
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    render(<RunDataPanel run={run} />);
+    expect(screen.getByText("Import your instrument file")).toBeVisible();
+    expect(screen.getByText(/Export the raw data from the instrument/)).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Filter results" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Import instrument file" }));
+    expect(screen.getByText("Instrument import wizard")).toBeInTheDocument();
+  });
+
+  it("keeps the other imports in reach beside the instrument import", () => {
+    state.protocol = thermal;
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    render(<RunDataPanel run={run} />);
+    expect(screen.getByText("Import your instrument file")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^import$/i })).toBeInTheDocument();
+  });
+
+  it("shows readout rows a run already has instead of the instrument import", () => {
+    state.protocol = thermal;
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    state.readoutRows = [{ id: "rd1" }];
+    render(<RunDataPanel run={run} />);
+    expect(screen.queryByText("Import your instrument file")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Filter results" })).toBeInTheDocument();
+    state.readoutRows = undefined;
+  });
+
+  it("keeps the usual view for an empty run on any other protocol", () => {
+    state.protocol = { readout_definitions: [{ name: "MIC", data_type: "numeric" }] };
+    state.plateMap = { dose_unit: "uM", has_measured_curves: false, plates: [] };
+    render(<RunDataPanel run={run} />);
+    expect(screen.queryByText("Import your instrument file")).not.toBeInTheDocument();
   });
 });

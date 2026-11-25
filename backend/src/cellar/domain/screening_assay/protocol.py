@@ -6,15 +6,17 @@ import copy
 import math
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 from typing import Protocol as TypingProtocol
 
+from cellar.domain.screening_assay.control_functions import control_refs
 from cellar.domain.screening_assay.dose_response_config import DoseResponseConfig
 from cellar.domain.screening_assay.enums import (
     AliasKind,
+    CalculationScope,
     ConditionDataType,
     NameFlag,
     PlateFormat,
@@ -37,6 +39,7 @@ from cellar.domain.screening_assay.events import (
     ProtocolUpdated,
 )
 from cellar.domain.screening_assay.melt_window import MeltMeasure, MeltReadoutConfig
+from cellar.domain.screening_assay.readout_best import BestDirection
 from cellar.domain.shared.entity import AggregateRoot, Entity
 from cellar.domain.shared.enums import ConcentrationUnit
 from cellar.domain.shared.errors import ConflictError, NotFoundError, ValidationError
@@ -279,6 +282,18 @@ def _formula_names(formula: str | None, name: str) -> bool:
     return name.isidentifier() and bool(re.search(rf"(?<![\w.]){re.escape(name)}(?!\w)", bare))
 
 
+def readouts_named(formula: str | None, names: Iterable[str]) -> list[str]:
+    """The readouts among ``names`` that ``formula`` refers to, in the order given."""
+    return [n for n in names if _formula_names(formula, n)]
+
+
+def readout_name(text: str) -> str:
+    """A readout name as stored: trimmed, and the increment sign a Mac's Option+J types
+    (∆, U+2206) spelled as the Greek Delta (Δ) the forms use, so the two look-alikes are
+    one name."""
+    return text.strip().replace("\u2206", "\u0394")
+
+
 class ReadoutDefinition(Entity):
     """Defines a measurement column for a protocol.
 
@@ -303,10 +318,12 @@ class ReadoutDefinition(Entity):
         normalizations: frozenset[ReadoutNormalization] | None = None,
         is_calculated: bool = False,
         calculation_formula: str | None = None,
+        calculation_scope: CalculationScope = CalculationScope.COMPOUND,
         display_order: int = 0,
         pick_list_values: list[PickListValue | str | dict[str, object]] | None = None,
         dose_response_config: DoseResponseConfig | None = None,
         melt_config: MeltReadoutConfig | None = None,
+        best_direction: BestDirection | str | None = None,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
     ) -> None:
@@ -320,6 +337,27 @@ class ReadoutDefinition(Entity):
         # non-conforming names hydrates cleanly from the database.
         if is_calculated and not calculation_formula:
             raise ValidationError("Calculated readout requires a calculation_formula")
+        calculation_scope = CalculationScope(calculation_scope)
+        if calculation_scope is CalculationScope.WELL:
+            if not is_calculated:
+                raise ValidationError(
+                    f"Only a calculated readout can be worked out for each well ('{name.strip()}')"
+                )
+            if "@" in (calculation_formula or ""):
+                raise ValidationError(
+                    f"A formula worked out for each well cannot use another protocol's "
+                    f"readouts ('{name.strip()}')"
+                )
+            if ReadoutAggregation(aggregation) is ReadoutAggregation.NONE:
+                raise ValidationError(
+                    f"For '{name.strip()}', choose how to combine the values from each "
+                    f"compound's wells (for example, take the mean)."
+                )
+        elif control_refs(calculation_formula or ""):
+            raise ValidationError(
+                f"Control averages such as neg_mean() need the formula worked out "
+                f"for each well ('{name.strip()}')"
+            )
 
         if melt_config is not None:
             label = f"Readout '{name.strip()}'"
@@ -373,7 +411,15 @@ class ReadoutDefinition(Entity):
         )
 
         self.protocol_id = protocol_id
-        self.name = name.strip()
+        self.name = readout_name(name)
+        # Which of a compound's values stands for it; None reads it as its kind implies
+        # (``readout_best.best_direction``). Display only: editable while in use.
+        if best_direction and best_direction not in tuple(BestDirection):
+            raise ValidationError(
+                f"For '{name.strip()}', choose Highest value, Lowest value, or Largest "
+                f"absolute value."
+            )
+        self.best_direction = BestDirection(best_direction) if best_direction else None
         # Optional documentation — surfaced in the readout-data table
         # header tooltip, the import wizard, and the viewer dialog. Pure
         # cosmetic: editable on unlocked ACTIVE since no run-data
@@ -386,6 +432,7 @@ class ReadoutDefinition(Entity):
         self.normalizations = resolved_normalizations
         self.is_calculated = is_calculated
         self.calculation_formula = calculation_formula
+        self.calculation_scope = calculation_scope
         self.display_order = display_order
         # Normalize whatever shape came in (list[str] from legacy, list[dict]
         # from JSONB hydration, list[PickListValue] from fresh construction)
@@ -593,6 +640,76 @@ def _carry_curves(
         moved.dose_response_config = moved_cfg
         carried.append(moved)
     return carried
+
+
+def _check_formulas(definitions: list[ReadoutDefinition]) -> None:
+    """Every per-well formula names readouts of the protocol, reads numbers measured per well,
+    and the per-well formulas do not go round in a circle."""
+    for d in definitions:
+        _check_well_formula(d, definitions)
+    _check_no_well_circle(definitions)
+
+
+def _check_well_formula(definition: ReadoutDefinition, others: list[ReadoutDefinition]) -> None:
+    """A formula worked out for each well reads numbers measured per well: numeric readouts
+    entered or imported per well, and other per-well formulas. Not a temperature window's
+    values or a per-compound formula's."""
+    if definition.calculation_scope is not CalculationScope.WELL:
+        return
+    formula = definition.calculation_formula or ""
+    known = {rd.name for rd in others} | {definition.name}
+    for m in _FORMULA_QUOTED_RE.finditer(formula):
+        name = (m.group(1) or "").strip()
+        if m.group(1) is not None and name not in known:
+            raise ValidationError(
+                f"'{definition.name}' uses '{name}', which is not a readout of this protocol"
+            )
+    for rd in others:
+        if rd.name == definition.name or not _formula_names(formula, rd.name):
+            continue
+        measured = not rd.is_calculated and rd.melt_config is None
+        per_well = rd.data_type == ReadoutDataType.NUMERIC and (
+            measured or rd.calculation_scope is CalculationScope.WELL
+        )
+        if not per_well:
+            raise ValidationError(
+                f"'{definition.name}' is worked out for each well, so it can only use numbers "
+                f"measured per well; '{rd.name}' is not"
+            )
+
+
+def _check_no_well_circle(definitions: list[ReadoutDefinition]) -> None:
+    """Per-well formulas that need each other (A reads B, B reads A) can never be worked out."""
+    wells = {d.name: d for d in definitions if d.calculation_scope is CalculationScope.WELL}
+    done: set[str] = set()
+
+    def visit(name: str, path: list[str]) -> None:
+        if name in done:
+            return
+        if name in path:
+            loop = " → ".join([*path[path.index(name) :], name])
+            raise ValidationError(
+                f"Formulas worked out for each well go round in a circle: {loop}"
+            )
+        for dep in readouts_named(wells[name].calculation_formula, wells):
+            visit(dep, [*path, name])
+        done.add(name)
+
+    for name in wells:
+        visit(name, [])
+
+
+def _check_dose_unit(definition: ReadoutDefinition, dose_unit: ConcentrationUnit) -> None:
+    """A lowest shifting concentration is in the protocol's dose unit."""
+    mc = definition.melt_config
+    if (
+        mc is not None
+        and mc.measure is MeltMeasure.LOWEST_SHIFT_CONCENTRATION
+        and canonical_unit(definition.unit) != canonical_unit(dose_unit.value)
+    ):
+        raise ValidationError(
+            f"Use the protocol's dose unit ({dose_unit.value}) for readout '{definition.name}'."
+        )
 
 
 class Protocol(AggregateRoot):
@@ -807,6 +924,10 @@ class Protocol(AggregateRoot):
         if len(name.strip()) > MAX_NAME_LENGTH:
             raise ValidationError(f"Protocol name must be at most {MAX_NAME_LENGTH} characters")
         _refuse_curve_problems(readout_definitions)
+        for rd in readout_definitions:
+            cls._check_window_agreement(rd, readout_definitions)
+            _check_dose_unit(rd, dose_unit)
+        _check_formulas(readout_definitions)
 
         protocol = cls(
             workspace_id=workspace_id,
@@ -1127,24 +1248,12 @@ class Protocol(AggregateRoot):
 
         _refuse_curve_problems([*self.readout_definitions, definition], self.readout_definitions)
         self._check_window_agreement(definition, self.readout_definitions)
-        self._check_dose_unit(definition)
+        _check_dose_unit(definition, self.dose_unit)
+        _check_formulas([*self.readout_definitions, definition])
 
         definition.protocol_id = self.id
         self.readout_definitions.append(definition)
         self.updated_at = datetime.now(UTC)
-
-    def _check_dose_unit(self, definition: ReadoutDefinition) -> None:
-        """A lowest shifting concentration is in the protocol's dose unit."""
-        mc = definition.melt_config
-        if (
-            mc is not None
-            and mc.measure is MeltMeasure.LOWEST_SHIFT_CONCENTRATION
-            and canonical_unit(definition.unit) != canonical_unit(self.dose_unit.value)
-        ):
-            raise ValidationError(
-                f"Readout '{definition.name}' must be in the protocol's dose unit "
-                f"({self.dose_unit.value})"
-            )
 
     @staticmethod
     def _check_window_agreement(
@@ -1163,6 +1272,46 @@ class Protocol(AggregateRoot):
                     f"Temperature window '{mc.window}' is used by more than one readout; "
                     "they must share channel and limits and differ in what they measure"
                 )
+
+    def change_window_range(
+        self, window: str, low: float, high: float, *, signed_off_runs: Sequence[str]
+    ) -> None:
+        """Move a transition's range on every readout of it at once.
+
+        A draft changes freely. A published, unlocked protocol changes it until a run that is
+        approved or locked holds values of the transition (``signed_off_runs`` names those runs,
+        found by the caller): from then on the range is part of signed-off results and a change
+        needs a new protocol version. Locked and retired protocols change nothing.
+        """
+        self._guard_metadata_mutable()
+        readouts = [
+            rd
+            for rd in self.readout_definitions
+            if rd.melt_config is not None and rd.melt_config.window == window
+        ]
+        if not readouts:
+            raise NotFoundError("Transition", window)
+        if self.status != ProtocolStatus.DRAFT and signed_off_runs:
+            raise ConflictError(
+                f"Transition '{window}' is used by approved or locked runs "
+                f"({', '.join(signed_off_runs)}). Change its range in a new protocol version."
+            )
+        old = readouts[0].melt_config
+        assert old is not None
+        moved = [replace(rd.melt_config, low=low, high=high) for rd in readouts]  # validates
+        for rd, cfg in zip(readouts, moved, strict=True):
+            rd.melt_config = cfg
+        self.updated_at = datetime.now(UTC)
+        self.register_event(
+            ProtocolUpdated(
+                aggregate_id=self.id,
+                aggregate_type="Protocol",
+                workspace_id=self.workspace_id,
+                field=f"Transition '{window}' range",
+                old_value=f"{old.low:g} to {old.high:g} °C",
+                new_value=f"{low:g} to {high:g} °C",
+            )
+        )
 
     def series_readout_names(self) -> frozenset[str]:
         """Readouts holding one descriptive value per batch (not per position)."""
@@ -1262,19 +1411,21 @@ class Protocol(AggregateRoot):
         normalizations: frozenset[ReadoutNormalization] | _UnsetT | None = _UNSET,
         is_calculated: bool | None = None,
         calculation_formula: str | _UnsetT | None = _UNSET,
+        calculation_scope: CalculationScope | None = None,
         display_order: int | None = None,
         pick_list_values: (
             list[PickListValue | str | dict[str, object]] | _UnsetT | None
         ) = _UNSET,
         dose_response_config: DoseResponseConfig | _UnsetT | None = _UNSET,
         melt_config: MeltReadoutConfig | _UnsetT | None = _UNSET,
+        best_direction: BestDirection | _UnsetT | None = _UNSET,
         usage: ReadoutUsage | None = None,
     ) -> None:
         """Update fields on an existing readout definition.
 
         On DRAFT protocols: any field is editable.
         On unlocked ACTIVE protocols: cosmetic fields (display_order,
-        precision, unit) are always editable. Structural changes (rename,
+        precision, unit, best_direction) are always editable. Structural changes (rename,
         data_type, aggregation, normalizations, is_calculated/formula,
         dose_response_config, pick_list_values, melt_config) are allowed
         while nothing uses the readout — ``usage`` is what the caller found
@@ -1301,7 +1452,7 @@ class Protocol(AggregateRoot):
 
         existing = self.readout_definitions[idx]
 
-        new_name = (name if name is not None else existing.name).strip()
+        new_name = readout_name(name if name is not None else existing.name)
         if is_reserved_readout_name(new_name):
             raise ValidationError(
                 f"ReadoutDefinition name '{new_name}' collides with a "
@@ -1338,6 +1489,9 @@ class Protocol(AggregateRoot):
                 if calculation_formula is _UNSET
                 else calculation_formula  # type: ignore[arg-type]
             ),
+            calculation_scope=(
+                calculation_scope if calculation_scope is not None else existing.calculation_scope
+            ),
             display_order=display_order if display_order is not None else existing.display_order,
             pick_list_values=(
                 existing.pick_list_values if pick_list_values is _UNSET else pick_list_values  # type: ignore[arg-type]
@@ -1349,6 +1503,9 @@ class Protocol(AggregateRoot):
             ),
             melt_config=(
                 existing.melt_config if melt_config is _UNSET else melt_config  # type: ignore[arg-type]
+            ),
+            best_direction=(
+                existing.best_direction if best_direction is _UNSET else best_direction  # type: ignore[arg-type]
             ),
             created_at=existing.created_at,
         )
@@ -1362,7 +1519,8 @@ class Protocol(AggregateRoot):
         _refuse_curve_problems(after, self.readout_definitions)
 
         self._check_window_agreement(replacement, self.readout_definitions)
-        self._check_dose_unit(replacement)
+        _check_dose_unit(replacement, self.dose_unit)
+        _check_formulas(after)
 
         # Structural-diff guard for non-DRAFT protocols. Cosmetic fields
         # (display_order, precision, unit text) can be edited on unlocked
@@ -1383,6 +1541,8 @@ class Protocol(AggregateRoot):
                 structural.append("is_calculated")
             if replacement.calculation_formula != existing.calculation_formula:
                 structural.append("calculation_formula")
+            if replacement.calculation_scope != existing.calculation_scope:
+                structural.append("calculation_scope")
             if replacement.pick_list_values != existing.pick_list_values:
                 structural.append("pick_list_values")
             if replacement.dose_response_config != existing.dose_response_config:
@@ -1464,7 +1624,7 @@ class Protocol(AggregateRoot):
             raise NotFoundError("ConditionDefinition", str(definition_id))
 
         existing = self.condition_definitions[idx]
-        new_name = (name if name is not None else existing.name).strip()
+        new_name = readout_name(name if name is not None else existing.name)
         if any(
             cd.name == new_name and cd.id != definition_id for cd in self.condition_definitions
         ):

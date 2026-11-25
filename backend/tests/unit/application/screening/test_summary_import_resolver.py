@@ -296,9 +296,14 @@ class _FakeMol:
 
 
 class _FakeMoleculeRepo:
-    def __init__(self, by_ident):
+    def __init__(self, by_ident, by_reg=None):
         self._by_ident = by_ident
+        self._by_reg = by_reg or {}
         self.calls: list[str] = []
+
+    async def find_by_registration_number(self, workspace_id, reg):
+        mid = self._by_reg.get(reg)
+        return _FakeMol(id=mid) if mid else None
 
     async def find_by_identifier(self, workspace_id, identifier):
         self.calls.append(identifier)
@@ -333,6 +338,12 @@ async def test_build_compound_index_dedups_and_omits_unmatched():
     assert idx == {"SACC-1": MOL_A}
     # Distinct refs only fetched once each (SACC-1 once, MISS once).
     assert repo.calls == ["SACC-1", "MISS"]
+
+
+async def test_build_compound_index_finds_a_compound_by_its_registration_number():
+    repo = _FakeMoleculeRepo({}, by_reg={"CC-061406": MOL_A})
+    idx = await build_compound_index(["CC-061406"], uuid.uuid4(), repo)
+    assert idx == {"CC-061406": MOL_A}
 
 
 async def test_build_batch_index_dedups_and_omits_unmatched():

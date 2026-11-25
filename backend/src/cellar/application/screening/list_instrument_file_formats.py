@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from returns.result import Result, Success
 
 from cellar.application.auth import AuthContext, require_same_workspace, require_workspace_role
-from cellar.application.screening.instrument_export import InstrumentReaders
+from cellar.application.screening.instrument_export import InstrumentReaders, InstrumentSignal
 from cellar.application.shared.query import Query
 from cellar.domain.shared.errors import DomainError
 
@@ -21,6 +21,7 @@ class InstrumentFileFormat:
     id: str
     label: str
     hint: str
+    signals: tuple[InstrumentSignal, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -38,4 +39,9 @@ class ListInstrumentFileFormats:
         require_workspace_role(auth, "viewer")
         require_same_workspace(auth, input.workspace_id)
 
-        return Success(tuple(InstrumentFileFormat(r.id, r.label, r.hint) for r in self._readers))
+        return Success(
+            tuple(
+                InstrumentFileFormat(r.id, r.label, r.hint, tuple(r.signals))
+                for r in self._readers
+            )
+        )

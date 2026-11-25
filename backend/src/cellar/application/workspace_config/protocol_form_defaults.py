@@ -77,6 +77,7 @@ async def seed_default_forms(
             readout_templates=list(spec.readouts),
             condition_templates=list(spec.conditions) or None,
             ontology_defaults=ontology_defaults,
+            transition_templates=list(spec.transitions) or None,
         )
         await form_repo.save(form)
         created.append(form)

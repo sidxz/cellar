@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from returns.result import Failure, Result, Success
@@ -71,16 +72,26 @@ class InstrumentExport:
     curves: tuple[ExportCurve, ...]
     reported: tuple[ReportedValue, ...]
     settings: Mapping[str, str]  # run settings found in the file, for display
+    recorded_on: date | None = None  # the day the instrument ran, when the file says
 
 
 class InstrumentFileError(ValueError):
     """A reader recognised the file but cannot read it. The message is shown to the user."""
 
 
+@dataclass(frozen=True)
+class InstrumentSignal:
+    """A signal a format can carry: its stable key (a transition's signal) and its label."""
+
+    key: str
+    label: str
+
+
 class InstrumentReader(Protocol):
     id: str
     label: str  # shown to the user: the format recognised, and the list of supported formats
     hint: str  # one sentence telling the user which export to make
+    signals: tuple[InstrumentSignal, ...]  # what its files can carry, in display order
 
     def recognises(self, content: bytes, filename: str) -> bool: ...
 

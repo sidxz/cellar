@@ -13,10 +13,15 @@ import {
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { useCanEdit } from "@/shared/hooks/use-current-user";
 import { useWorkspaceMembers } from "@/shared/hooks/use-workspace-members";
+import { showWarning } from "@/shared/lib/toast";
 import { cn, shortId } from "@/shared/lib/utils";
 import { Check, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMeltingAnalysis, usePeakCandidates } from "../hooks/use-melting-analysis";
+import {
+  useAddMeltingStep,
+  useMeltingAnalysis,
+  usePeakCandidates,
+} from "../hooks/use-melting-analysis";
 import { useProtocol } from "../hooks/use-protocols";
 import { type CurveView, useRunCurves } from "../hooks/use-run-curves";
 import {
@@ -28,6 +33,7 @@ import {
   pickReach,
 } from "../lib/curve-plot";
 import { EMPTY_SELECTION, type SelectionState, applyClick } from "../lib/curve-selection";
+import { deltaTmNeed, traceSpan } from "../lib/delta-tm-needs";
 import { bandFor, hitWells, splitRunRules } from "../lib/melt-hits";
 import {
   batchDoseCount,
@@ -54,6 +60,7 @@ import { AcceptAllPeaks } from "./accept-all-peaks";
 import { AllSignalsPlot, type SignalMarks } from "./all-signals-plot";
 import { ConcentrationChart } from "./concentration-chart";
 import { CurveViewer } from "./curve-viewer";
+import { DeltaTmNeedsCard } from "./delta-tm-needs-card";
 import { EditLabellingDialog } from "./edit-labelling-dialog";
 import { MeltHitRule } from "./melt-hit-rule";
 import { MeltResultsPanel } from "./melt-results-panel";
@@ -115,6 +122,7 @@ export function RunCurvesPanel({
   >;
 }) {
   const canEdit = useCanEdit();
+  const addStep = useAddMeltingStep(runId);
   const [editOpen, setEditOpen] = useState(false);
   const [namingOpen, setNamingOpen] = useState(false);
   const [channel, setChannel] = useState<string | undefined>();
@@ -249,7 +257,6 @@ export function RunCurvesPanel({
       onSignal,
       data.positions,
       analysis.steps,
-      analysis.step_checks,
       analysis.outside_every_window,
     );
     const id = firstToSelect(rows, lead ? [lead.window] : []);
@@ -397,15 +404,21 @@ export function RunCurvesPanel({
   // As the results table reads it.
   const reading =
     analysis && lead && lookedAtPosition
-      ? resultRows(
-          [lead],
-          [lookedAtPosition],
-          analysis.steps,
-          analysis.step_checks,
-          analysis.outside_every_window,
-        )[0]?.cells[lead.window]?.status
+      ? resultRows([lead], [lookedAtPosition], analysis.steps, analysis.outside_every_window)[0]
+          ?.cells[lead.window]?.status
       : undefined;
   const foundSignals = found.data?.signals;
+  // A peak already placed by hand for the lead window here: the answer is given; the window's
+  // own reading catches up when the analysis reloads.
+  const placedForLead =
+    !!lead &&
+    !!analysis?.steps.some(
+      (st) =>
+        st.well_id === lookedAt &&
+        st.channel_key === lead.channel_key &&
+        st.assigned_window === lead.window &&
+        st.status !== "rejected",
+    );
   const hints =
     lead && reading === "no_step" && foundSignals
       ? hintsFor(
@@ -437,13 +450,7 @@ export function RunCurvesPanel({
       readouts.some((r) => r.melt_config != null) ||
       set.channels.some((c) => c.x_unit === "°C" || c.x_unit === "degC"));
   const thermalRows = thermalWorkspace
-    ? resultRows(
-        signalWindows,
-        data.positions,
-        analysis.steps,
-        analysis.step_checks,
-        analysis.outside_every_window,
-      )
+    ? resultRows(signalWindows, data.positions, analysis.steps, analysis.outside_every_window)
     : [];
   const activeWindows = shown.length ? shown : lead ? [lead.window] : [];
   const comparisonControls = new Map<string, typeof thermalRows>();
@@ -453,8 +460,11 @@ export function RunCurvesPanel({
     comparisonControls.set(key, [...(comparisonControls.get(key) ?? []), row]);
   }
   const ordered = orderRows(thermalRows, activeWindows);
+  // What needs a person: positions whose peaks do not give one Tm (several, or none).
   const reviewQueue = [...ordered.pinned, ...ordered.body].filter((r) =>
-    activeWindows.some((w) => r.cells[w]?.review === "provisional"),
+    activeWindows.some(
+      (w) => r.cells[w]?.status === "several_steps" || r.cells[w]?.status === "no_step",
+    ),
   );
   const focusedResult =
     thermalRows.find((r) => r.wellId === selection.anchor && selection.selected.has(r.wellId)) ??
@@ -547,13 +557,35 @@ export function RunCurvesPanel({
                   >
                     {`Show ${h.label}`}
                   </Button>
+                  {canEdit && !analysis.edit_refusal && lead && lookedAt && !placedForLead && (
+                    // A peak placed by hand on the window's own signal, saying where it was seen.
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={addStep.isPending}
+                      onClick={() =>
+                        addStep.mutate(
+                          {
+                            well_id: lookedAt,
+                            channel_key: lead.channel_key,
+                            value: h.value,
+                            reason: `Peak observed on ${h.label}`,
+                            assigned_window: lead.window,
+                          },
+                          { onSuccess: (r) => r.compute_warning && showWarning(r.compute_warning) },
+                        )
+                      }
+                    >
+                      {`Use ${h.value.toFixed(1)} ${unit} as Tm`}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
           )
         }
         onReload={melting.refetch}
-        compactActions={thermalWorkspace}
         headerAction={
           thermalWorkspace && (
             <Button
@@ -572,7 +604,7 @@ export function RunCurvesPanel({
                 );
               }}
             >
-              Next unreviewed
+              Next to look at
             </Button>
           )
         }
@@ -736,6 +768,17 @@ export function RunCurvesPanel({
     </>
   );
 
+  const need = thermalWorkspace
+    ? deltaTmNeed({
+        analysis,
+        signalKey: set.channel,
+        runSignals: set.channels,
+        positions: data.positions,
+        traceSpan: (wellId) => traceSpan(set.curves.get(wellId)?.x ?? []),
+        run,
+      })
+    : null;
+
   if (thermalWorkspace)
     return (
       <div className="@container">
@@ -816,6 +859,20 @@ export function RunCurvesPanel({
           }
           workspace={viewer}
           workspaceScrolls={allSignals}
+          needs={
+            need && (
+              <DeltaTmNeedsCard
+                need={need}
+                analysis={analysis}
+                run={run}
+                positions={data.positions}
+                canEdit={canEdit}
+                onNamePeaks={() => setNamingOpen(true)}
+                onShowSignal={showSignal}
+                onShowPosition={(id) => setSelection({ selected: new Set([id]), anchor: id })}
+              />
+            )
+          }
         />
       </div>
     );

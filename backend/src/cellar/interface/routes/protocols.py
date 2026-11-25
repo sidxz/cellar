@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
+from returns.result import Success
 
 from cellar.application.screening._dose_response_config_serde import (
     serialize_dose_response_config,
@@ -82,6 +83,11 @@ from cellar.application.screening.resolve_target_links import (
     GetProtocolTargetsQuery,
     ResolveProtocolTargetsQuery,
 )
+from cellar.application.screening.transition_range import (
+    ChangeTransitionRangeCommand,
+    PreviewTransitionRangeQuery,
+)
+from cellar.application.screening.transition_readouts import TransitionSpec
 from cellar.application.shared.change_owner import ChangeOwnerCommand
 from cellar.application.shared.sentinel import UNSET
 from cellar.domain.screening_assay.enums import ReferenceKind
@@ -98,6 +104,7 @@ from cellar.interface.dependencies import (
     AddTemperatureWindowDep,
     AuthDep,
     ChangeProtocolOwnerDep,
+    ChangeTransitionRangeDep,
     ConditionGroupingServiceDep,
     CorrectProtocolDep,
     CreateProtocolDep,
@@ -115,6 +122,7 @@ from cellar.interface.dependencies import (
     ListProtocolVocabularyDep,
     LockProtocolDep,
     PreviewProtocolNameDep,
+    PreviewTransitionRangeDep,
     PublishProtocolDep,
     RemoveConditionDefinitionDep,
     RemoveControlLayoutDep,
@@ -200,6 +208,13 @@ class ReadoutDefinitionResponse(BaseModel):
     normalizations: list[str] = []
     is_calculated: bool
     calculation_formula: str | None = None
+    # "compound" (each compound's averaged values) or "well" (each well, with its plate's
+    # control averages).
+    calculation_scope: str = "compound"
+    # Which of a compound's values stands for it: "high", "low" or "magnitude" (the largest
+    # change either way). Null reads it as its kind implies (a potency low, a plain number
+    # high, an instrument thermal shift by its size).
+    best_direction: str | None = None
     display_order: int
     # Pick-list values for PICK_LIST data_type. Each is `{label, color}`
     # where color is a 7-char hex (#rrggbb) or null for "auto". The shape
@@ -363,6 +378,8 @@ class ProtocolResponse(BaseModel):
                     normalizations=sorted(n.value for n in rd.normalizations),
                     is_calculated=rd.is_calculated,
                     calculation_formula=rd.calculation_formula,
+                    calculation_scope=rd.calculation_scope.value,
+                    best_direction=rd.best_direction.value if rd.best_direction else None,
                     display_order=rd.display_order,
                     pick_list_values=(
                         [v.to_dict() for v in rd.pick_list_values] if rd.pick_list_values else None
@@ -479,6 +496,31 @@ class AddConditionDefinitionRequest(BaseModel):
     fixed_value: str | None = None
 
 
+class TransitionRequest(BaseModel):
+    """A transition: a named temperature range on a signal, and the values it reports."""
+
+    window: str = Field(min_length=1, max_length=60)
+    channel_key: str = Field(min_length=1)
+    low: float
+    high: float
+    measures: list[MeltMeasure] = Field(min_length=1)
+    # Required with, and only with, lowest_shift_concentration (°C).
+    lowest_shift_threshold: float | None = None
+    # Required with, and only with, delta_tm_at_concentration (protocol dose unit).
+    delta_tm_at_concentration: float | None = None
+
+    def to_spec(self) -> TransitionSpec:
+        return TransitionSpec(
+            window=self.window,
+            channel_key=self.channel_key,
+            low=self.low,
+            high=self.high,
+            measures=tuple(self.measures),
+            threshold=self.lowest_shift_threshold,
+            concentration=self.delta_tm_at_concentration,
+        )
+
+
 class CreateProtocolRequest(BaseModel):
     # No name: it is generated from the category pattern and the facts below.
     description: str | None = None
@@ -502,6 +544,8 @@ class CreateProtocolRequest(BaseModel):
     sibling_discriminators: list[SiblingDiscriminatorRequest] = []
     nicknames: list[str] = []
     references: list[ProtocolReferenceRequest] = []
+    # Transitions set up with the protocol (thermal shift); their Tm/ΔTm readouts are built here.
+    transitions: list[TransitionRequest] = []
 
     # The single target_id field was replaced by target_ids (migration 051);
     # forbid extras so a client still sending it gets a 422 instead of a
@@ -524,6 +568,8 @@ class AddReadoutDefinitionRequest(BaseModel):
     normalizations: list[str] = []
     is_calculated: bool = False
     calculation_formula: str | None = None
+    calculation_scope: Literal["compound", "well"] = "compound"
+    best_direction: Literal["high", "low", "magnitude"] | None = None
     display_order: int = 0
     # Pick-list values: each item is either a `{label, color?}` dict
     # (preferred) or a bare string (legacy). The use case lifts strings
@@ -545,6 +591,8 @@ class UpdateReadoutDefinitionRequest(BaseModel):
     normalizations: list[str] | None = None
     is_calculated: bool | None = None
     calculation_formula: str | None = None
+    calculation_scope: Literal["compound", "well"] | None = None
+    best_direction: Literal["high", "low", "magnitude"] | None = None
     display_order: int | None = None
     pick_list_values: list[dict | str] | None = None
     dose_response_config: dict | None = None
@@ -552,16 +600,30 @@ class UpdateReadoutDefinitionRequest(BaseModel):
     melt_config: MeltConfigModel | None = None
 
 
-class AddTemperatureWindowRequest(BaseModel):
-    window: str = Field(min_length=1, max_length=60)
-    channel_key: str = Field(min_length=1)
+class AddTemperatureWindowRequest(TransitionRequest):
+    pass
+
+
+class TransitionRangeRequest(BaseModel):
     low: float
     high: float
-    measures: list[MeltMeasure] = Field(min_length=1)
-    # Required with, and only with, lowest_shift_concentration (°C).
-    lowest_shift_threshold: float | None = None
-    # Required with, and only with, delta_tm_at_concentration (protocol dose unit).
-    delta_tm_at_concentration: float | None = None
+
+
+class TransitionRangeChangedResponse(BaseModel):
+    protocol: ProtocolResponse
+    # Runs of the protocol (with traces, not approved or locked) recalculated after the change.
+    runs_recalculated: int
+    # Runs that could not be recalculated and keep their old values (each needs Recompute).
+    runs_not_recalculated: int = 0
+
+
+class TransitionRangePreviewResponse(BaseModel):
+    allowed: bool
+    # Why the change is refused (approved or locked runs use the transition); null when allowed.
+    refusal: str | None
+    # Other runs a change would recalculate, and how many of them would lose their ΔTm.
+    runs_recalculated: int
+    runs_losing_delta_tm: int
 
 
 # ---------------------------------------------------------------------------
@@ -600,6 +662,7 @@ async def create_protocol(
         ],
         nicknames=body.nicknames,
         references=[r.model_dump(mode="json") for r in body.references],
+        transitions=[t.to_spec() for t in body.transitions],
     )
     result = await uc(cmd, auth=auth)
     return await _protocol_response(targets_uc, auth, result)
@@ -1268,6 +1331,8 @@ async def add_readout_definition(
         normalizations=body.normalizations,
         is_calculated=body.is_calculated,
         calculation_formula=body.calculation_formula,
+        calculation_scope=body.calculation_scope,
+        best_direction=body.best_direction,
         display_order=body.display_order,
         pick_list_values=body.pick_list_values,
         dose_response_config=body.dose_response_config,
@@ -1305,6 +1370,8 @@ async def update_readout_definition(
         "data_type",
         "aggregation",
         "is_calculated",
+        "calculation_scope",
+        "best_direction",
         "display_order",
     ):
         if key in sent:
@@ -1356,6 +1423,71 @@ async def add_temperature_window(
     )
     result = await uc(cmd, auth=auth)
     return await _protocol_response(targets_uc, auth, result)
+
+
+@router.patch(
+    "/protocols/{protocol_id}/temperature-windows/{window}",
+    response_model=TransitionRangeChangedResponse,
+    tags=["protocols"],
+)
+async def change_transition_range(
+    protocol_id: uuid.UUID,
+    window: str,
+    body: TransitionRangeRequest,
+    auth: AuthDep,
+    targets_uc: ResolveProtocolTargetsDep,
+    uc: ChangeTransitionRangeDep,
+) -> TransitionRangeChangedResponse:
+    """Move a transition's range; the protocol's open runs with traces are recalculated."""
+    cmd = ChangeTransitionRangeCommand(
+        workspace_id=auth.workspace_id,
+        protocol_id=protocol_id,
+        window=window,
+        low=body.low,
+        high=body.high,
+    )
+    changed = result_to_response(await uc(cmd, auth=auth))
+    return TransitionRangeChangedResponse(
+        protocol=await _protocol_response(targets_uc, auth, Success(changed.protocol)),
+        runs_recalculated=changed.runs_recalculated,
+        runs_not_recalculated=changed.runs_not_recalculated,
+    )
+
+
+@router.get(
+    "/protocols/{protocol_id}/temperature-windows/{window}/range-change",
+    response_model=TransitionRangePreviewResponse,
+    tags=["protocols"],
+)
+async def preview_transition_range(
+    protocol_id: uuid.UUID,
+    window: str,
+    low: float,
+    high: float,
+    auth: AuthDep,
+    uc: PreviewTransitionRangeDep,
+    run_id: uuid.UUID | None = None,
+) -> TransitionRangePreviewResponse:
+    """What moving a transition's range would do, without doing it."""
+    preview = result_to_response(
+        await uc(
+            PreviewTransitionRangeQuery(
+                workspace_id=auth.workspace_id,
+                protocol_id=protocol_id,
+                window=window,
+                low=low,
+                high=high,
+                run_id=run_id,
+            ),
+            auth=auth,
+        )
+    )
+    return TransitionRangePreviewResponse(
+        allowed=preview.allowed,
+        refusal=preview.refusal,
+        runs_recalculated=preview.runs_recalculated,
+        runs_losing_delta_tm=preview.runs_losing_delta_tm,
+    )
 
 
 @router.delete(

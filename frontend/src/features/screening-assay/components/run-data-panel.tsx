@@ -2,6 +2,7 @@
 
 import { AttachmentList, FileUploadZone } from "@/features/attachment";
 import { DetailTabsContent, DetailTabsList } from "@/shared/components/detail-tabs";
+import { EmptyState } from "@/shared/components/empty-state";
 import { Button } from "@/shared/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui/card";
 import {
@@ -26,8 +27,10 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useDoseResponseByRun } from "../hooks/use-dose-response";
+import { useInstrumentFileFormats } from "../hooks/use-instrument-import";
 import { usePlateMap } from "../hooks/use-plate-setup";
 import { useProtocol } from "../hooks/use-protocols";
+import { useReadoutDataByRun } from "../hooks/use-readout-data";
 import { instrumentFileRefusal } from "../lib/instrument-labelling";
 import type { PlateColorBy } from "../lib/plate-map-values";
 import { classifyZPrime, readPerPlateQc, worstZPrime } from "../lib/qc-metrics";
@@ -206,8 +209,26 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
   const [instrumentWizardOpen, setInstrumentWizardOpen] = useState(false);
 
   const notPlate = plateMap?.plates.some((p) => p.holder_kind !== "plate") ?? false;
+  // Readout rows are per batch: a traced position without one (a reference or blank aside)
+  // has its values on Traces only.
+  const tracedWithoutBatch = plateMap?.has_measured_curves
+    ? plateMap.plates
+        .flatMap((p) => p.wells)
+        .filter((w) => !w.batch_id && w.well_type !== "reference" && w.well_type !== "blank").length
+    : 0;
   const instrumentRefusal = instrumentFileRefusal(run);
   const hasCurves = !!plateMap?.has_measured_curves;
+  const { data: formats } = useInstrumentFileFormats();
+  // A thermal shift run with nothing imported (no holder, traces or readout rows) starts at
+  // its one next step: the instrument file. The other imports stay in reach.
+  const thermalAndBare =
+    !!protocol?.readout_definitions.some((d) => d.melt_config) &&
+    !plateMapLoading &&
+    !hasCurves &&
+    (plateMap?.plates.length ?? 0) === 0;
+  const { data: readoutRows } = useReadoutDataByRun(thermalAndBare ? run.id : undefined);
+  const awaitingInstrumentFile = thermalAndBare && readoutRows?.length === 0;
+  const instrumentHint = formats?.formats.find((f) => (f.signals ?? []).length > 0)?.hint;
   const hasDoseResponse =
     !!curves?.length ||
     !!protocol?.readout_definitions.some(
@@ -342,6 +363,26 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
         <DetailTabsContent value="results" activeValue={activeSection}>
           {resultsLoading ? (
             <p className="py-12 text-center text-sm text-muted-foreground">Loading results…</p>
+          ) : awaitingInstrumentFile ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {resultActions}
+                {importMenu}
+              </div>
+              <EmptyState
+                icon={Microscope}
+                title="Import your instrument file"
+                description={instrumentHint}
+                action={
+                  canEdit && instrumentRefusal === null
+                    ? {
+                        label: "Import instrument file",
+                        onClick: () => setInstrumentWizardOpen(true),
+                      }
+                    : undefined
+                }
+              />
+            </div>
           ) : (
             <Tabs value={activeResult} onValueChange={openResultView} className="gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -358,6 +399,13 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
                 </div>
               </div>
               <DetailTabsContent value="readout" activeValue={activeResult}>
+                {tracedWithoutBatch > 0 && (
+                  <p className="mb-2 text-sm text-muted-foreground">
+                    {tracedWithoutBatch === 1
+                      ? "This table omits 1 position without a batch. See its values on Traces."
+                      : `This table omits ${tracedWithoutBatch} positions without a batch. See their values on Traces.`}
+                  </p>
+                )}
                 <ReadoutDataTable runId={run.id} protocolId={run.protocol_id} />
               </DetailTabsContent>
               {hasDoseResponse && (
@@ -443,6 +491,7 @@ export function RunDataPanel({ run, resultActions }: RunDataPanelProps) {
       />
       <InstrumentImportWizard
         runId={run.id}
+        runDate={run.run_date}
         open={instrumentWizardOpen}
         onOpenChange={setInstrumentWizardOpen}
       />

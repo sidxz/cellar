@@ -12,7 +12,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import openpyxl
@@ -24,6 +24,7 @@ from cellar.application.screening.instrument_export import (
     HolderLayout,
     InstrumentExport,
     InstrumentFileError,
+    InstrumentSignal,
     ReportedValue,
 )
 from cellar.domain.screening_assay.enums import HolderKind
@@ -106,6 +107,7 @@ class PrometheusRawXlsxReader:
         "Export the raw data from the instrument's software as an Excel workbook. "
         "The processed export is not supported."
     )
+    signals = tuple(InstrumentSignal(key, label) for key, label in _CHANNEL_LABELS.items())
 
     def recognises(self, content: bytes, filename: str) -> bool:
         try:
@@ -186,6 +188,7 @@ class PrometheusRawXlsxReader:
             curves=tuple(curves),
             reported=_reported(headers, position_rows, channels, raw),
             settings=_settings(position_rows[0][1]),
+            recorded_on=_recorded_on(position_rows[0][1]),
         )
 
 
@@ -240,6 +243,11 @@ def _reported(
         for header, key, kind, ordinal, unit in columns
         if _number(r.get(header))
     )
+
+
+def _recorded_on(first: dict[str, Any]) -> date | None:
+    start = first.get("Start Time")
+    return start.date() if isinstance(start, datetime) else None
 
 
 def _settings(first: dict[str, Any]) -> dict[str, str]:

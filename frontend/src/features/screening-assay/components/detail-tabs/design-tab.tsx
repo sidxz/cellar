@@ -32,6 +32,7 @@ import { ExternalLink, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useCurvePositions } from "../../hooks/use-curve-positions";
+import { useInstrumentSignals } from "../../hooks/use-instrument-import";
 import { usePlateTemplates } from "../../hooks/use-plate-templates";
 import {
   useAddConditionDefinition,
@@ -69,6 +70,7 @@ import { ConditionDefinitionDialog } from "./condition-definition-dialog";
 import { ProtocolConditionsCard } from "./protocol-conditions-card";
 import { ProtocolControlConventionCard } from "./protocol-control-convention-card";
 import { ReadoutDefinitionDialog } from "./readout-definition-dialog";
+import { TransitionRangeEditor } from "./transition-range-editor";
 import { useReadoutDefinitionForm } from "./use-readout-definition-form";
 
 const NO_FILTER = {};
@@ -138,11 +140,22 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
   const [viewingReadoutId, setViewingReadoutId] = useState<string | null>(null);
   const [editingConditionId, setEditingConditionId] = useState<string | null>(null);
 
+  // One range control per transition, on its first readout.
+  const firstOfWindow = new Map<string, string>();
+  for (const rd of protocol.readout_definitions) {
+    if (rd.melt_config && !firstOfWindow.has(rd.melt_config.window)) {
+      firstOfWindow.set(rd.melt_config.window, rd.id);
+    }
+  }
+
   // Signal labels for the window readouts (only needed when there are some).
   const hasWindows = protocol.readout_definitions.some((rd) => rd.melt_config);
   const { data: traceRuns } = useCurvePositions(protocolId, NO_FILTER, hasWindows);
+  const signals = useInstrumentSignals();
   const channelLabel = (key: string) =>
-    traceRuns?.runs.flatMap((r) => r.channels).find((c) => c.key === key)?.label ?? key;
+    traceRuns?.runs.flatMap((r) => r.channels).find((c) => c.key === key)?.label ??
+    signals.find((s) => s.key === key)?.label ??
+    key;
 
   // --- Readout form state (shared between add and edit dialogs) ---
   const rdForm = useReadoutDefinitionForm();
@@ -210,13 +223,10 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
           </div>
           {canAddMetadata && (
             <div className="flex gap-2">
-              {/* A window reads melting steps, which only traced runs have. */}
-              {protocol.has_measured_curves && (
-                <Button size="sm" variant="outline" onClick={() => setAddWindowOpen(true)}>
-                  <Plus className="mr-1 h-4 w-4" />
-                  Transition
-                </Button>
-              )}
+              <Button size="sm" variant="outline" onClick={() => setAddWindowOpen(true)}>
+                <Plus className="mr-1 h-4 w-4" />
+                Add transition
+              </Button>
               <Button size="sm" variant="outline" onClick={() => setAddReadoutOpen(true)}>
                 <Plus className="mr-1 h-4 w-4" />
                 Add
@@ -265,6 +275,16 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                           {windowText(rd.melt_config, channelLabel)}
                         </span>
                       )}
+                      {rd.melt_config &&
+                        canAddMetadata &&
+                        firstOfWindow.get(rd.melt_config.window) === rd.id && (
+                          <TransitionRangeEditor
+                            protocolId={protocolId}
+                            window={rd.melt_config.window}
+                            low={rd.melt_config.low}
+                            high={rd.melt_config.high}
+                          />
+                        )}
                       {rd.is_calculated && rd.calculation_formula && (
                         <span
                           className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground italic"
@@ -578,6 +598,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             rdPickListValues,
             rdIsCalculated,
             rdCalculationFormula,
+            rdCalculationScope,
             buildDoseResponseConfig,
             resetDoseResponseFields,
             setRdName,
@@ -589,6 +610,8 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             setRdPickListValues,
             setRdIsCalculated,
             setRdCalculationFormula,
+            setRdCalculationScope,
+            rdBestDirection,
           } = rdForm;
           const cleanedPickList = rdPickListValues
             .filter((v: PickListValue) => v.label.trim())
@@ -597,6 +620,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               color: v.color || null,
             }));
           const isCalc = rdDataType === "numeric" && rdIsCalculated;
+          const perWell = isCalc && rdCalculationScope === "well";
           addReadoutDef.mutate(
             {
               name: rdName.trim(),
@@ -606,10 +630,13 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               // Calculated readouts: send empty aggregation +
               // normalizations so the BE doesn't store stale values
               // alongside the formula (calc engine ignores them).
-              aggregation: isCalc ? "none" : rdAggregation,
+              // A per-well formula's values are combined per compound, like measured ones.
+              aggregation: isCalc && !perWell ? "none" : rdAggregation,
               normalizations: isCalc ? [] : rdNormalizations,
               is_calculated: isCalc,
               calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
+              calculation_scope: perWell ? "well" : "compound",
+              best_direction: rdDataType === "numeric" && rdBestDirection ? rdBestDirection : null,
               pick_list_values: rdDataType === "pick_list" ? cleanedPickList : undefined,
               dose_response_config: buildDoseResponseConfig(),
             },
@@ -624,6 +651,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                 setRdPickListValues([]);
                 setRdIsCalculated(false);
                 setRdCalculationFormula("");
+                setRdCalculationScope("compound");
                 resetDoseResponseFields();
                 setAddReadoutOpen(false);
               },
@@ -660,6 +688,8 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
             rdPickListValues,
             rdIsCalculated,
             rdCalculationFormula,
+            rdCalculationScope,
+            rdBestDirection,
             buildDoseResponseConfig,
           } = rdForm;
           const cleanedPickList = rdPickListValues
@@ -669,6 +699,7 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
               color: v.color || null,
             }));
           const isCalc = rdDataType === "numeric" && rdIsCalculated;
+          const perWell = isCalc && rdCalculationScope === "well";
           updateReadoutDef.mutate(
             {
               definitionId: editingReadoutId,
@@ -677,10 +708,13 @@ export function DesignTab({ protocol, protocolId }: DesignTabProps) {
                 description: rdDescription.trim() || null,
                 data_type: rdDataType,
                 unit: rdUnit.trim() || null,
-                aggregation: isCalc ? "none" : rdAggregation,
+                aggregation: isCalc && !perWell ? "none" : rdAggregation,
                 normalizations: isCalc ? [] : rdNormalizations,
                 is_calculated: isCalc,
                 calculation_formula: isCalc ? rdCalculationFormula.trim() || null : null,
+                calculation_scope: perWell ? "well" : "compound",
+                best_direction:
+                  rdDataType === "numeric" && rdBestDirection ? rdBestDirection : null,
                 pick_list_values: rdDataType === "pick_list" ? cleanedPickList : null,
                 dose_response_config: buildDoseResponseConfig(),
               },

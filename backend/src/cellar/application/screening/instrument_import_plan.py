@@ -13,6 +13,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 
 from cellar.application.screening.instrument_export import InstrumentExport
+from cellar.application.screening.named_compound import find_named_compound
 from cellar.application.screening.run_shape import refuse_if_wellless
 from cellar.domain.chemical_registration.molecule import Molecule
 from cellar.domain.chemical_registration.repository import MoleculeRepository
@@ -140,7 +141,7 @@ def label_lookup_candidates(label: str) -> list[str]:
 
 class LabelMoleculeLookup:
     """Position label -> the compound it names: each of ``label_lookup_candidates`` in
-    order, by registered identifier. One lookup per distinct identifier."""
+    order, by registration number or registered identifier. One lookup per distinct text."""
 
     def __init__(self, ws: uuid.UUID, molecule_repo: MoleculeRepository) -> None:
         self._ws = ws
@@ -150,8 +151,8 @@ class LabelMoleculeLookup:
     async def __call__(self, label: str) -> Molecule | None:
         for candidate in label_lookup_candidates(label):
             if candidate not in self._molecules:
-                self._molecules[candidate] = await self._molecule_repo.find_by_identifier(
-                    self._ws, candidate
+                self._molecules[candidate] = await find_named_compound(
+                    self._molecule_repo, self._ws, candidate
                 )
             molecule = self._molecules[candidate]
             if molecule is not None:

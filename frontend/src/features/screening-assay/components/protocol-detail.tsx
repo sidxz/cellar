@@ -409,12 +409,16 @@ export function ProtocolDetail({ protocolId }: ProtocolDetailProps) {
                   protocolId={protocolId}
                   onTabChange={setActiveTab}
                   onEditName={editName(protocol)}
+                  onPublish={() => publishMutation.mutate({ id: protocolId })}
+                  publishing={publishMutation.isPending}
+                  onNewRun={() => setCreateRunOpen(true)}
                 />
               </DetailTabsContent>
               <DetailTabsContent value="runs" activeValue={activeTab}>
                 <RunsTab
                   protocol={protocol}
                   protocolId={protocolId}
+                  onNewRun={protocol.status === "active" ? () => setCreateRunOpen(true) : undefined}
                   onCompareCurves={(ids) => {
                     setCurveRunIds(ids);
                     openResultsView("curves");
@@ -475,6 +479,7 @@ export function ProtocolDetail({ protocolId }: ProtocolDetailProps) {
         protocolId={protocolId}
         protocolControlLayouts={protocol?.control_layouts ?? null}
         conditionDefinitions={protocol?.condition_definitions ?? []}
+        defaultNoPlate={protocol?.readout_definitions.some((rd) => rd.melt_config) ?? false}
         open={createRunOpen}
         onOpenChange={setCreateRunOpen}
       />

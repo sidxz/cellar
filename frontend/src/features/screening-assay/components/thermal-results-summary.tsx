@@ -13,7 +13,6 @@ export function ThermalResultsSummary({
   rows,
   windowNames,
   summaries,
-  unreviewed,
   issues,
   filter,
   onFilterChange,
@@ -23,7 +22,6 @@ export function ThermalResultsSummary({
   rows: readonly ResultRow[];
   windowNames: readonly string[];
   summaries: readonly WindowSummary[];
-  unreviewed: number;
   issues: number;
   filter: ResultFilter;
   onFilterChange: (filter: ResultFilter) => void;
@@ -96,9 +94,6 @@ export function ThermalResultsSummary({
         ) : (
           <p className="text-sm text-amber-700 dark:text-amber-400">No reference</p>
         )}
-        {summaries.some((s) => s.referenceUnreviewed) && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">Reference peak unreviewed</p>
-        )}
         {summaries.some((s) => s.referencesDiffer) && (
           <p className="text-xs text-amber-700 dark:text-amber-400">
             References have different numbers of peaks
@@ -135,29 +130,18 @@ export function ThermalResultsSummary({
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <button
             type="button"
-            disabled={unreviewed === 0 && filter !== "unreviewed"}
-            aria-pressed={filter === "unreviewed"}
-            title="Compounds with an unreviewed peak in these transitions. Filters the table to them."
-            className={cn(
-              "block text-sm font-medium tabular-nums hover:text-primary disabled:text-muted-foreground",
-              filter === "unreviewed" && "text-primary underline underline-offset-4",
-            )}
-            onClick={() => toggle("unreviewed")}
-          >
-            {unreviewed} unreviewed {unreviewed === 1 ? "compound" : "compounds"}
-          </button>
-          <button
-            type="button"
             disabled={issues === 0 && filter !== "needs_review"}
             aria-pressed={filter === "needs_review"}
             className={cn(
-              "text-xs tabular-nums text-muted-foreground hover:text-primary",
+              "text-sm tabular-nums text-muted-foreground hover:text-primary",
               issues > 0 && "text-amber-700 dark:text-amber-400",
               filter === "needs_review" && "underline underline-offset-4",
             )}
             onClick={() => toggle("needs_review")}
           >
-            {issues} {issues === 1 ? "peak issue" : "peak issues"}
+            {issues === 0
+              ? "No peak issues"
+              : `${issues} ${issues === 1 ? "peak issue" : "peak issues"}`}
           </button>
         </div>
       </div>

@@ -35,6 +35,7 @@ vi.mock("@/shared/lib/api/custom-instance", async (importOriginal) => ({
 
 import { ApiError } from "@/shared/lib/api/custom-instance";
 import { gridRow } from "../test/test-data-grid";
+import { PEAK_COUNT_DIFFERS } from "./melting-steps-panel";
 import { RunCurvesPanel } from "./run-curves-panel";
 
 function position(id: string, column: number, wellType: string, label: string, batch: string) {
@@ -236,6 +237,16 @@ function writes() {
 }
 
 describe("MeltingStepsPanel", () => {
+  it("says, for the position looked at, that its peak count differs from the reference's", async () => {
+    analysis = {
+      ...analysis,
+      step_checks: [{ channel_key: "a", differs: ["w3"], references_differ: false }],
+    };
+    renderPanel();
+    const list = await select("ABC-0000003");
+    expect(within(list).getByText(PEAK_COUNT_DIFFERS)).toBeInTheDocument();
+  });
+
   it("lists steps of the selected positions with instrument value only when corrected", async () => {
     renderPanel();
     const table = await select("Position 1", "Position 2");
@@ -294,7 +305,7 @@ describe("MeltingStepsPanel", () => {
   it("Use instrument value needs no reason", async () => {
     renderPanel();
     const table = await select("Position 2");
-    fireEvent.click(within(row(table, "64")).getByRole("button", { name: "Edit temperature" }));
+    fireEvent.click(within(row(table, "64")).getByRole("button", { name: "Move" }));
     expect(screen.getByLabelText("Value")).toHaveValue(64);
     expect(screen.getByLabelText("Reason")).toHaveValue("shoulder peak");
     fireEvent.click(screen.getByRole("button", { name: "Use instrument value" }));
@@ -316,7 +327,7 @@ describe("MeltingStepsPanel", () => {
     };
     renderPanel();
     const table = await select("Position 1");
-    fireEvent.click(within(row(table, "36.61")).getByRole("button", { name: "Edit temperature" }));
+    fireEvent.click(within(row(table, "36.61")).getByRole("button", { name: "Move" }));
     expect(screen.getByLabelText("Value")).toHaveValue(36.61);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -340,11 +351,24 @@ describe("MeltingStepsPanel", () => {
     expect(cell).toHaveAttribute("title", long);
   });
 
-  it("re-sends the current value and reason on Mark reviewed", async () => {
+  it("a peak row puts Exclude and Move in plain sight, then Looks right, with no More menu", async () => {
     analysis = { ...analysis, steps: [{ ...steps[1], status: "unreviewed" }] };
     renderPanel();
     const table = await select("Position 2");
-    fireEvent.click(within(row(table, "64")).getByRole("button", { name: "Mark reviewed" }));
+    const names = within(row(table, "64"))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(names.slice(-3)).toEqual(["Exclude", "Move", "Looks right"]);
+    expect(within(row(table, "64")).queryByRole("button", { name: /More|Actions for/ })).toBeNull();
+    // An untouched instrument peak carries no review word.
+    expect(row(table, "64")).not.toHaveTextContent(/Unreviewed/);
+  });
+
+  it("re-sends the current value and reason on Looks right", async () => {
+    analysis = { ...analysis, steps: [{ ...steps[1], status: "unreviewed" }] };
+    renderPanel();
+    const table = await select("Position 2");
+    fireEvent.click(within(row(table, "64")).getByRole("button", { name: "Looks right" }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0].data).toEqual({
       expected_version: 2,
@@ -354,12 +378,12 @@ describe("MeltingStepsPanel", () => {
     });
   });
 
-  it("Mark reviewed on an excluded step pre-fills the exclusion reason and lets it be cleared", async () => {
+  it("Restore on an excluded step pre-fills the exclusion reason and lets it be cleared", async () => {
     renderPanel();
     const table = await select("Position 2");
-    fireEvent.click(within(row(table, "70.1")).getByRole("button", { name: "Mark reviewed" }));
+    fireEvent.click(within(row(table, "70.1")).getByRole("button", { name: "Restore" }));
     expect(writes()).toHaveLength(0);
-    expect(screen.getByText("Mark the peak at 70.1 °C on Position 2 reviewed")).toBeInTheDocument();
+    expect(screen.getByText("Restore the peak at 70.1 °C on Position 2")).toBeInTheDocument();
     expect(
       screen.getByText(/^The reason below was given when the peak was excluded\./),
     ).toBeInTheDocument();
@@ -370,7 +394,7 @@ describe("MeltingStepsPanel", () => {
     expect(writes()[0]).toEqual({
       url: "/api/v1/melting-steps/s3",
       method: "PATCH",
-      data: { expected_version: 3, status: "accepted", value: 70.1 },
+      data: { expected_version: 3, status: "unreviewed", value: 70.1 },
     });
   });
 
@@ -421,7 +445,7 @@ describe("MeltingStepsPanel", () => {
     });
     renderPanel();
     const table = await select("Position 1");
-    fireEvent.click(within(row(table, "36.6")).getByRole("button", { name: "Mark reviewed" }));
+    fireEvent.click(within(row(table, "36.6")).getByRole("button", { name: "Looks right" }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     const reads = () => api.mock.calls.filter(([r]) => r.url.endsWith("/melting-analysis")).length;
     const before = reads();
@@ -711,7 +735,7 @@ describe("MeltingStepsPanel", () => {
       withPeaks([36.93, 41.2]);
       renderPanel();
       const table = await select("Position 2");
-      fireEvent.click(within(row(table, "41.2")).getByRole("button", { name: "Edit temperature" }));
+      fireEvent.click(within(row(table, "41.2")).getByRole("button", { name: "Move" }));
       expect(screen.queryByText(HINT)).not.toBeInTheDocument();
     });
   });
@@ -764,7 +788,7 @@ describe("MeltingStepsPanel", () => {
       const table = await select("Position 2");
       expect(offered(row(table, "55"))).toBe(false);
       pickOn("w2", 64);
-      expect(barButtons("Peak")).toEqual(["Clear the pick", "Mark reviewed", "Exclude", "Move"]);
+      expect(barButtons("Peak")).toEqual(["Clear the pick", "Exclude", "Move", "Looks right"]);
       pickOn("w2", 75);
       expect(barButtons("Spot")).toEqual(["Clear the pick", "Add a peak here"]);
     });
@@ -779,9 +803,9 @@ describe("MeltingStepsPanel", () => {
       expect(barButtons("Peak")).toEqual([
         "Clear the pick",
         "Use as Tm",
-        "Mark reviewed",
         "Exclude",
         "Move",
+        "Looks right",
       ]);
       pickOn("w2", 75);
       expect(barButtons("Spot")).toEqual([
@@ -828,9 +852,9 @@ describe("MeltingStepsPanel", () => {
         "Clear the pick",
         "Use as Tm (Low)",
         "Use as Tm (Main)",
-        "Mark reviewed",
         "Exclude",
         "Move",
+        "Looks right",
       ]);
     });
 
@@ -851,9 +875,9 @@ describe("MeltingStepsPanel", () => {
         "Clear the pick",
         "Use as Tm",
         "By temperature range",
-        "Mark reviewed",
         "Exclude",
         "Move",
+        "Looks right",
       ]);
       useAsTm(row(table, "64"));
       expect(transition()).toHaveTextContent("Main 50–85 °C");
@@ -1026,7 +1050,7 @@ describe("the peaks found in a position's traces", () => {
       });
     });
 
-    it("Move, then a click, offers the found peak within reach in Edit temperature", async () => {
+    it("Move, then a click, offers the found peak within reach in Move", async () => {
       found.mockResolvedValue(peaksOn({ a: [[72.71, 30]] }));
       renderPanel();
       await select("Position 2");
@@ -1034,9 +1058,7 @@ describe("the peaks found in a position's traces", () => {
       clickTrace("w2", 64.2);
       inBar("Peak", "Move");
       clickTrace("w2", 72.53);
-      expect(
-        screen.getByText("Edit the temperature of the peak at 64 °C on Position 2"),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Move the peak at 64 °C on Position 2")).toBeInTheDocument();
       expect(value()).toHaveValue(72.71);
       expect(snapLine()?.textContent).toBe(SNAPPED);
       // A later click fills the open form with the temperature clicked, as before.
@@ -1175,6 +1197,57 @@ describe("the peaks found in a position's traces", () => {
       expect(useRunCurves.mock.calls.at(-1)?.[1]).toMatchObject({ channel: "a" });
     });
 
+    it("Use as Tm records the step as this position's peak on the window's signal, saying where it was seen", async () => {
+      position3InMain(["no_step_in_window"]);
+      found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));
+      renderPanel();
+      await select("Position 3");
+      fireEvent.click(await screen.findByRole("button", { name: "Use 72.7 °C as Tm" }));
+      await waitFor(() => expect(writes()).toHaveLength(1));
+      expect(writes()[0]).toMatchObject({
+        url: expect.stringMatching(/\/runs\/r1\/melting-steps$/),
+        method: "POST",
+        data: {
+          well_id: "w3",
+          channel_key: "a",
+          value: 72.71,
+          reason: "Peak observed on Signal B",
+          assigned_window: "Main",
+        },
+      });
+    });
+
+    it("offers Use as Tm once: the placed peak takes the button away, a second click posts nothing", async () => {
+      position3InMain(["no_step_in_window"]);
+      found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));
+      const placed = step({
+        id: "placed",
+        well_id: "w3",
+        source: "manual",
+        value: 72.71,
+        instrument_value: null,
+        instrument_label: null,
+        assigned_window: "Main",
+      });
+      const base = api.getMockImplementation();
+      api.mockImplementation((req: { url: string; method: string }) => {
+        if (req.method === "POST" && req.url.endsWith("/melting-steps")) {
+          // The server now holds the peak; the window still reads No peak until it recomputes.
+          analysis = { ...analysis, steps: [...analysis.steps, placed] };
+          return Promise.resolve(change(placed));
+        }
+        return base?.(req);
+      });
+      renderPanel();
+      await select("Position 3");
+      const use = await screen.findByRole("button", { name: "Use 72.7 °C as Tm" });
+      fireEvent.click(use);
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Use 72.7 °C as Tm" })).toBeNull(),
+      );
+      expect(writes()).toHaveLength(1);
+    });
+
     it("gives no hint when the window has a peak", async () => {
       position3InMain([]);
       found.mockResolvedValue(peaksOn({ a: [], b: [[72.71, 30]] }));
@@ -1202,6 +1275,7 @@ describe("the peaks found in a position's traces", () => {
       await select("Position 3");
       expect(await screen.findByText("Signal B shows a step near 72.7 °C.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Show Signal B" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /as Tm$/ })).not.toBeInTheDocument();
     });
 
     it("names the position when several are listed: the one selected last", async () => {

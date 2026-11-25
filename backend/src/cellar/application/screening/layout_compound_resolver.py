@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass
 
 from cellar.application.inventory.resolve_batch_ref import resolve_batch_ref
+from cellar.application.screening.named_compound import find_named_compound
 from cellar.domain.chemical_registration.molecule import Molecule
 from cellar.domain.chemical_registration.repository import MoleculeRepository
 from cellar.domain.inventory.batch import Batch
@@ -81,10 +82,7 @@ class LayoutCompoundResolver:
 
     async def _molecule(self, text: str) -> Molecule | None:
         if text not in self._molecules:
-            found = await self._molecule_repo.find_by_registration_number(self._ws, text)
-            if found is None:
-                found = await self._molecule_repo.find_by_identifier(self._ws, text)
-            self._molecules[text] = found
+            self._molecules[text] = await find_named_compound(self._molecule_repo, self._ws, text)
         return self._molecules[text]
 
     async def _molecule_by_id(self, molecule_id: uuid.UUID) -> Molecule | None:

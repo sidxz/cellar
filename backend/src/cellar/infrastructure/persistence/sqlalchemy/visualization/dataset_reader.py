@@ -131,6 +131,7 @@ class SQLAlchemyVisualizationDatasetReader:
                         ReadoutDefinitionModel.melt_config["measure"].astext,
                         ReadoutDefinitionModel.aggregation,
                         ReadoutDefinitionModel.dose_response_config["intercepts"][0],
+                        ReadoutDefinitionModel.best_direction,
                         # What fitted_layer reads: the config's Y readout and layer, and
                         # each readout's layers.
                         dr_config["y_readout_name"].astext.label("y_readout_name"),

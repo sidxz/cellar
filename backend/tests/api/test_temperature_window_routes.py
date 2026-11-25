@@ -194,3 +194,55 @@ async def test_add_window_in_other_workspace_is_404(
         json=_window(measures=["max_delta_tm"]),
     )
     assert resp.status_code == 404, resp.text
+
+
+# ---- A transition set up when the protocol is created ----
+
+
+async def test_create_protocol_with_a_transition_and_no_readouts(client: AsyncClient) -> None:
+    from tests.api._protocols import protocol_body
+
+    body = await protocol_body(
+        client,
+        "thermal",
+        readout_definitions=[],
+        transitions=[_window(window="Unfolding", low=20.0, high=95.0)],
+    )
+    resp = await client.post("/api/v1/protocols", json=body)
+    assert resp.status_code == 201, resp.text
+    rds = resp.json()["readout_definitions"]
+    assert [rd["name"] for rd in rds] == ["Tm (Unfolding)", "ΔTm (Unfolding)"]
+    assert [rd["melt_config"]["measure"] for rd in rds] == ["tm", "delta_tm"]
+    assert {(rd["melt_config"]["low"], rd["melt_config"]["high"]) for rd in rds} == {(20.0, 95.0)}
+
+
+async def test_create_protocol_transition_follows_plain_readouts(client: AsyncClient) -> None:
+    from tests.api._protocols import protocol_body
+
+    body = await protocol_body(client, "thermal", transitions=[_window()])
+    resp = await client.post("/api/v1/protocols", json=body)
+    assert resp.status_code == 201, resp.text
+    assert [(rd["name"], rd["display_order"]) for rd in resp.json()["readout_definitions"]] == [
+        ("IC50", 0),
+        ("Tm (Main)", 1),
+        ("ΔTm (Main)", 2),
+    ]
+
+
+async def test_create_protocol_with_bad_transition_is_refused(client: AsyncClient) -> None:
+    from tests.api._protocols import protocol_body
+
+    for bad in (_window(low=95.0, high=20.0), _window(measures=[])):
+        body = await protocol_body(client, "thermal", readout_definitions=[], transitions=[bad])
+        resp = await client.post("/api/v1/protocols", json=body)
+        assert resp.status_code == 422, resp.text
+
+
+async def test_create_protocol_with_neither_readouts_nor_transitions_is_refused(
+    client: AsyncClient,
+) -> None:
+    from tests.api._protocols import protocol_body
+
+    body = await protocol_body(client, "thermal", readout_definitions=[])
+    resp = await client.post("/api/v1/protocols", json=body)
+    assert resp.status_code == 422, resp.text

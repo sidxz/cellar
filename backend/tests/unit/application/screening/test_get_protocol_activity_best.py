@@ -27,12 +27,13 @@ WS = uuid.uuid4()
 MOL = uuid.uuid4()
 
 
-def _rd(name: str, measure: str | None = None):
+def _rd(name: str, measure: str | None = None, best: str | None = None):
     return SimpleNamespace(
         id=uuid.uuid4(),
         name=name,
         data_type="numeric",
         unit="°C",
+        best_direction=best,
         dose_response_config=None,
         melt_config=None
         if measure is None
@@ -98,6 +99,27 @@ async def test_shift_best_is_the_largest_in_either_direction_and_plain_stays_hig
         "Lowest shifting conc.": "low",
         "Signal": "high",
     }
+
+
+@pytest.mark.asyncio
+async def test_a_plain_readout_read_by_the_size_of_its_change():
+    """A per-well ΔTm from a plate file: chosen as the largest change either way."""
+    row = NumericReadoutRow(
+        molecule_id=MOL, readout_name="ΔTm", best=1.4, mean=None, n=2, sd=None, low=-8.5
+    )
+    data = ProtocolActivityData(
+        protocol=ProtocolRow(id=uuid.uuid4(), readout_definitions=[_rd("ΔTm", best="magnitude")]),
+        molecule_rows=[MoleculeBaseRow(MOL, "x", "CC-1", None, 2, date(2026, 11, 13))],
+        numeric_rows=[row],
+    )
+    out = (
+        await GetProtocolActivitySummary(_Reader(data))(
+            GetProtocolActivityQuery(workspace_id=WS, protocol_id=uuid.uuid4()),
+            auth=FakeAuth(role="viewer", workspace_id=WS),
+        )
+    ).unwrap()
+    assert out.items[0].readouts["ΔTm"].best == -8.5
+    assert out.readout_definitions[0].best_direction == "magnitude"
 
 
 def _dr_def():

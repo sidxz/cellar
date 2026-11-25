@@ -295,10 +295,10 @@ describe("MeltResultsPanel", () => {
     expect(within(row("s3")).getByText("−1.0")).toBeInTheDocument();
     // A peak nobody has reviewed (s3's) gives its value with no word about review.
     expect(status("s3")).toBe("");
-    expect(status("s1")).toBe("Reviewed");
+    expect(status("s1")).toBe("Checked");
     expect(status("s4")).toBe("No peak");
     // The peak that gave the reference its Tm in the shown window is accepted.
-    expect(status("r1")).toBe("Reference · Reviewed");
+    expect(status("r1")).toBe("Reference · Checked");
     expect(within(row("r1")).getByText("—")).toBeInTheDocument();
     // Identity: registered links to the compound with the batch suffix; unregistered
     // reads plain, the tag in its title.
@@ -430,16 +430,13 @@ describe("MeltResultsPanel", () => {
     ]);
   });
 
-  it("an unreviewed value still warns that its peaks differ from the reference's", () => {
+  it("a peak count unlike the reference's is not marked in the grid (it is in the peaks list)", () => {
     const data = {
       ...analysis,
       step_checks: [{ channel_key: "a", differs: ["s3"], references_differ: false }],
     } as unknown as MeltingAnalysis;
     render(<Harness data={data} />);
-    expect(status("s3")).toBe("");
-    expect(
-      within(row("s3")).getByRole("img", { name: "Different number of peaks than the reference" }),
-    ).toBeInTheDocument();
+    expect(within(row("s3")).queryByRole("img")).toBeNull();
   });
 
   it("the search box finds a sample by label, position or batch", () => {

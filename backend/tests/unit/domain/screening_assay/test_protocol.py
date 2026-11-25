@@ -187,6 +187,9 @@ class TestProtocolCreation:
         protocol = _make_protocol(workspace_id, user_id, name="  Kinase Assay  ")
         assert protocol.name == "Kinase Assay"
 
+    def test_a_readout_named_with_the_increment_sign_is_named_with_delta(self) -> None:
+        assert _make_readout(name=" \u2206Tm ").name == "\u0394Tm"
+
     def test_create_refuses_two_readouts_with_one_name(
         self, workspace_id: uuid.UUID, user_id: uuid.UUID
     ) -> None:
@@ -454,6 +457,16 @@ class TestProtocolDefinitionManagement:
         )
         with pytest.raises(ConflictError, match="already exists"):
             protocol.update_readout_definition(rd1.id, name="% Inhibition")
+
+    def test_update_readout_refuses_a_look_alike_of_an_existing_name(
+        self, workspace_id: uuid.UUID, user_id: uuid.UUID
+    ) -> None:
+        # A Mac's Option+J types the increment sign, which looks like Delta.
+        rd1 = _make_readout(name="Tm")
+        rd2 = _make_readout(name="\u0394Tm")
+        protocol = _make_protocol(workspace_id, user_id, readout_definitions=[rd1, rd2])
+        with pytest.raises(ConflictError, match="already exists"):
+            protocol.update_readout_definition(rd1.id, name="\u2206Tm")
 
     def test_rename_readout_on_active_raises(
         self, workspace_id: uuid.UUID, user_id: uuid.UUID

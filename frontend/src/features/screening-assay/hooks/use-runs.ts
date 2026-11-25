@@ -2,7 +2,11 @@
 
 import { createCrudHooks } from "@/shared/hooks/create-crud-hooks";
 import { API_V1, customInstance } from "@/shared/lib/api/custom-instance";
-import type { RecomputeRunRequest, RecomputeRunResponse } from "@/shared/lib/api/model";
+import type {
+  RecomputeRunRequest,
+  RecomputeRunResponse,
+  UpdateRunRequest,
+} from "@/shared/lib/api/model";
 import { showSuccess } from "@/shared/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CreateRunInput, HitCriterion, Run } from "../types";
@@ -15,7 +19,7 @@ import {
   READOUT_DATA_KEY,
   RUNS_KEY,
 } from "./query-keys";
-import { showFitFailures } from "./use-run-import";
+import { showComputeWarnings } from "./use-run-import";
 
 const runHooks = createCrudHooks<Run, CreateRunInput, Record<string, unknown>>({
   entityName: "Run",
@@ -167,11 +171,7 @@ export function useUpdateRun() {
       data,
     }: {
       runId: string;
-      data: {
-        qc_metrics?: Record<string, unknown> | null;
-        notes?: string | null;
-        conditions?: Record<string, string> | null;
-      };
+      data: UpdateRunRequest;
     }) =>
       customInstance<Run>({
         url: `${API_V1}/runs/${runId}`,
@@ -268,7 +268,7 @@ export function useRecomputeRun() {
         `Recomputed ${data.computed_readouts} readouts and refit curves`,
         notes.length ? { description: notes.join("\n") } : undefined,
       );
-      showFitFailures(data.fit_warnings);
+      showComputeWarnings(data.fit_warnings);
     },
   });
 }

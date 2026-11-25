@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ __all__ = [
     "ProtocolFormCreated",
     "ProtocolFormOntologyDefault",
     "ProtocolFormReadout",
+    "ProtocolFormTransition",
     "ProtocolFormUpdated",
 ]
 
@@ -75,6 +77,61 @@ class ProtocolFormOntologyDefault:
     )  # list of dicts {term_id, label, ontology_source, uri}
 
 
+@dataclass(frozen=True)
+class ProtocolFormTransition:
+    """A transition a protocol made from the form starts with: a named temperature range on a
+    signal and the per-position values it reports (Tm, ΔTm). Becomes the protocol's transition
+    readouts at creation."""
+
+    window: str
+    channel_key: str
+    low: float
+    high: float
+    measures: tuple[str, ...]  # "tm", "delta_tm"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "window", self.window.strip())
+        object.__setattr__(self, "measures", tuple(self.measures))
+        if not self.window or len(self.window) > 60:
+            raise ValidationError("Enter a transition name of 60 characters or fewer.")
+        if not self.channel_key.strip():
+            raise ValidationError(f"Choose a signal for transition '{self.window}'.")
+        if not (math.isfinite(self.low) and math.isfinite(self.high)) or self.low >= self.high:
+            raise ValidationError(
+                f"For transition '{self.window}', enter a minimum temperature below the maximum."
+            )
+        if (
+            not self.measures
+            or len(set(self.measures)) != len(self.measures)
+            or not set(self.measures) <= _TEMPLATE_MEASURES
+        ):
+            raise ValidationError(
+                f"For transition '{self.window}', choose Tm, ΔTm or both. Choose each only once."
+            )
+
+    @classmethod
+    def from_dict(cls, d: dict) -> ProtocolFormTransition:
+        return cls(
+            window=d["window"],
+            channel_key=d["channel_key"],
+            low=float(d["low"]),
+            high=float(d["high"]),
+            measures=tuple(d["measures"]),
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "window": self.window,
+            "channel_key": self.channel_key,
+            "low": self.low,
+            "high": self.high,
+            "measures": list(self.measures),
+        }
+
+
+_TEMPLATE_MEASURES = frozenset({"tm", "delta_tm"})
+
+
 def _check_curve_templates(templates: list[ProtocolFormReadout]) -> None:
     """A form's curve names readouts of the same form, so every protocol made from it can
     fit. A curve with no setup is allowed: the scientist completes it at create time."""
@@ -100,6 +157,13 @@ def _check_curve_templates(templates: list[ProtocolFormReadout]) -> None:
             raise ValidationError(
                 f"'{t.name}' fits the {layer} layer, which '{y.name}' does not calculate"
             )
+
+
+def _require_something(
+    readouts: list[ProtocolFormReadout], transitions: list[ProtocolFormTransition]
+) -> None:
+    if not readouts and not transitions:
+        raise ValidationError("Add at least one readout or transition to the protocol form.")
 
 
 # ---------------------------------------------------------------------------
@@ -129,6 +193,7 @@ class ProtocolForm(AggregateRoot):
         readout_templates: list[ProtocolFormReadout] | None = None,
         condition_templates: list[ProtocolFormCondition] | None = None,
         ontology_defaults: list[ProtocolFormOntologyDefault] | None = None,
+        transition_templates: list[ProtocolFormTransition] | None = None,
         version: int = 1,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
@@ -155,6 +220,9 @@ class ProtocolForm(AggregateRoot):
         self.ontology_defaults: list[ProtocolFormOntologyDefault] = (
             list(ontology_defaults) if ontology_defaults else []
         )
+        self.transition_templates: list[ProtocolFormTransition] = (
+            list(transition_templates) if transition_templates else []
+        )
 
     # ------------------------------------------------------------------
     # Factory
@@ -174,14 +242,15 @@ class ProtocolForm(AggregateRoot):
         readout_templates: list[ProtocolFormReadout] | None = None,
         condition_templates: list[ProtocolFormCondition] | None = None,
         ontology_defaults: list[ProtocolFormOntologyDefault] | None = None,
+        transition_templates: list[ProtocolFormTransition] | None = None,
     ) -> ProtocolForm:
         """Create and validate a new ProtocolForm."""
         if not name or not name.strip():
             raise ValidationError("name must not be empty")
 
         templates = list(readout_templates) if readout_templates else []
-        if not templates:
-            raise ValidationError("at least one readout template is required")
+        transitions = list(transition_templates) if transition_templates else []
+        _require_something(templates, transitions)
         for rt in templates:
             if not rt.name or not rt.name.strip():
                 raise ValidationError("readout template name must not be empty")
@@ -199,6 +268,7 @@ class ProtocolForm(AggregateRoot):
             readout_templates=templates,
             condition_templates=condition_templates,
             ontology_defaults=ontology_defaults,
+            transition_templates=transitions,
         )
         form.register_event(
             ProtocolFormCreated(
@@ -226,6 +296,7 @@ class ProtocolForm(AggregateRoot):
         readout_templates: list[ProtocolFormReadout] | object | None = UNSET,
         condition_templates: list[ProtocolFormCondition] | object | None = UNSET,
         ontology_defaults: list[ProtocolFormOntologyDefault] | object | None = UNSET,
+        transition_templates: list[ProtocolFormTransition] | object | None = UNSET,
     ) -> None:
         """Partial update — only provided fields are changed."""
         if name is not UNSET:
@@ -248,15 +319,19 @@ class ProtocolForm(AggregateRoot):
         if assay_format_from_target is not UNSET:
             self.assay_format_from_target = bool(assay_format_from_target)
 
+        templates = self.readout_templates
         if readout_templates is not UNSET:
             templates = list(readout_templates) if readout_templates else []  # type: ignore[arg-type]
-            if not templates:
-                raise ValidationError("at least one readout template is required")
             for rt in templates:
                 if not rt.name or not rt.name.strip():
                     raise ValidationError("readout template name must not be empty")
             _check_curve_templates(templates)
-            self.readout_templates = templates
+        transitions = self.transition_templates
+        if transition_templates is not UNSET:
+            transitions = list(transition_templates) if transition_templates else []  # type: ignore[arg-type]
+        _require_something(templates, transitions)
+        self.readout_templates = templates
+        self.transition_templates = transitions
 
         if condition_templates is not UNSET:
             self.condition_templates = list(condition_templates) if condition_templates else []  # type: ignore[arg-type]

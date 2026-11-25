@@ -25,7 +25,7 @@ import type {
   RowClassParams,
   RowClickedEvent,
 } from "ag-grid-community";
-import { Pin, TriangleAlert } from "lucide-react";
+import { Pin } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import type { SelectionState } from "../lib/curve-selection";
 import { type ApplicableRule, limitsFor } from "../lib/melt-hits";
@@ -69,7 +69,6 @@ const WIDTH = {
   hit: 64,
   status: 158,
 };
-const DIFFERS_TEXT = "Different number of peaks than the reference";
 const LIST = new Intl.ListFormat("en-US", { type: "conjunction" });
 // AG Grid's row colours are unlayered CSS, so row-level utilities need `!`.
 const SELECTED_ROW = "bg-primary/10! shadow-[inset_3px_0_0_var(--primary)]";
@@ -90,7 +89,7 @@ const STATUS: Record<
   several_steps: { label: "Several peaks", variant: "warning" },
   no_step: { label: "No peak", variant: "warning" },
   no_reference: { label: "No reference", variant: "warning" },
-  reviewed: { label: "Reviewed", variant: "ghost", className: "px-0 text-muted-foreground" },
+  reviewed: { label: "Checked", variant: "ghost", className: "px-0 text-muted-foreground" },
 };
 
 const fmtTm = (v: number | null | undefined, limits?: readonly number[]) =>
@@ -321,23 +320,16 @@ function StatusCell({
   row,
   windowNames,
   top,
-  explicitReview = false,
 }: {
   row: ResultRow;
   windowNames: readonly string[];
   /** The row is taller than a line (it draws a structure): the chip goes on
    *  the top line with the row's other values, not at the row's middle. */
   top: boolean;
-  explicitReview?: boolean;
 }) {
   const status = worstStatus(row, windowNames);
-  const differs = windowNames.some((n) => row.cells[n]?.differs);
-  const chip =
-    status === "provisional" && explicitReview
-      ? { label: "Unreviewed", variant: "ghost" as const, className: "px-0 text-muted-foreground" }
-      : status && status !== "provisional"
-        ? STATUS[status]
-        : null;
+  // An untouched instrument peak is not a to-do: it reads as nothing (review by exception).
+  const chip = status && status !== "provisional" ? STATUS[status] : null;
   // The same for every window of the signal, so the first shown one speaks.
   const outside =
     status === "no_step"
@@ -346,7 +338,7 @@ function StatusCell({
   const badge = chip && (
     <Badge variant={chip.variant} className={chip.className}>
       {status === "reference" && referenceReviewed(row, windowNames)
-        ? `${chip.label} · Reviewed`
+        ? `${chip.label} · Checked`
         : chip.label}
     </Badge>
   );
@@ -359,16 +351,6 @@ function StatusCell({
         </Tooltip>
       ) : (
         badge
-      )}
-      {differs && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span role="img" aria-label={DIFFERS_TEXT} className="inline-flex text-warning">
-              <TriangleAlert className="size-3.5" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{DIFFERS_TEXT}</TooltipContent>
-        </Tooltip>
       )}
     </span>
   );
@@ -683,7 +665,6 @@ export function MeltResultsGrid({
               row={p.data}
               windowNames={windowNames}
               top={!prioritizeShift && showStructures && !!structureOf(p.data)}
-              explicitReview={prioritizeShift}
             />
           ) : null,
       },

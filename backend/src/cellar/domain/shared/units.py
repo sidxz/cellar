@@ -31,7 +31,8 @@ _WORDS = {
     "percent": "%",
     "pct": "%",
 }
-_DEGREES = re.compile(r"^(?:deg\s*C|degC|°c)$", re.IGNORECASE)
+# Also the ordinal indicator a Mac's Option+0 types (º) and the one-character sign (℃).
+_DEGREES = re.compile(r"^(?:deg\s*C|[°º]\s*C|℃)$", re.IGNORECASE)
 # '/' and '·' separate tokens and are kept; '*' is a product sign, and so is a '.' between
 # letters, except inside a dotted abbreviation ('a.u.', 'O.D.': single letters, each dotted).
 _SEPARATOR = re.compile(

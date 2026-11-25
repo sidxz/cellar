@@ -937,11 +937,11 @@ function CurveViewerBody({
                 <>
                   <span>
                     <Swatch line colour={colours.neutral} />
-                    Reviewed peak
+                    Checked peak
                   </span>
                   <span>
                     <Swatch line dash="dashed" colour={colours.neutral} />
-                    Unreviewed peak
+                    Instrument peak
                   </span>
                   <span>
                     <Swatch line dash="dotted" colour={colours.neutral} />

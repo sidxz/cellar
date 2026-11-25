@@ -102,6 +102,7 @@ def _export(
         ),
         reported=tuple(_reported(c) for c in columns) if reported is None else reported,
         settings={"Start temperature": "20 °C"},
+        recorded_on=date(2026, 1, 5),
     )
 
 
@@ -109,6 +110,7 @@ class StubReader:
     id = "stub"
     label = "Stub format"
     hint = "Export format A"
+    signals = ()
 
     def __init__(self, export: InstrumentExport, *, recognises: bool = True) -> None:
         self._export = export
@@ -195,6 +197,7 @@ class Harness:
         self.readout_repo.has_wellless_rows = AsyncMock(return_value=False)
         mols = molecules or {}
         self.molecule_repo = AsyncMock()
+        self.molecule_repo.find_by_registration_number = AsyncMock(return_value=None)
         self.molecule_repo.find_by_identifier = AsyncMock(
             side_effect=lambda ws, identifier: mols.get(identifier)
         )
@@ -254,6 +257,7 @@ async def test_success_lists_positions_channels_series_and_readouts():
         (numeric.id, "Melting point", "°C")
     ]
     assert preview.settings == {"Start temperature": "20 °C"}
+    assert preview.recorded_on == date(2026, 1, 5)
     assert preview.warnings == ()
     assert preview.dose_unit == "uM" and h.uow.committed is False
     h.run_repo.find_by_id_in_workspace.assert_awaited_once_with(h.ws, h.run.id)

@@ -22,3 +22,17 @@ describe("cross-protocol references by code", () => {
     expect(validateFormula("@PRT-00142.IC50 * Raw", ["Raw"]).unknownIdentifiers).toEqual([]);
   });
 });
+
+describe("control averages in a formula", () => {
+  it("knows the control functions", () => {
+    expect(validateFormula("[Tm] - neg_mean([Tm])", ["Tm"]).unknownIdentifiers).toEqual([]);
+    expect(validateFormula("pos_sd([Tm]) + blank_mean([Tm])", ["Tm"]).unknownIdentifiers).toEqual(
+      [],
+    );
+  });
+
+  it("suggests them as you type", () => {
+    const got = buildSuggestions({ kind: "ident", raw: "neg", start: 0 }, ["Tm"], []);
+    expect(got).toContainEqual({ value: "neg_mean", kind: "math", hint: "control average" });
+  });
+});

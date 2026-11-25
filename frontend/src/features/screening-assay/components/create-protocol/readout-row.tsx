@@ -26,6 +26,7 @@ import {
   fittedLayer,
   yLayers,
 } from "../../lib/dose-response-curve-check";
+import { aggregationForScope, perWellSources } from "../../lib/formula-presets";
 import {
   VISIBLE_READOUT_DATA_TYPES,
   WELL_CONC_X,
@@ -47,7 +48,9 @@ import {
   READOUT_NORMALIZATION_LABELS,
   type ReadoutDataType,
 } from "../../types";
+import { BestValueSelect } from "../best-value-select";
 import { FormulaInput } from "../formula-input";
+import { FormulaScopePresets } from "../formula-scope-presets";
 import { InterceptsEditor } from "../intercepts-editor";
 import { PickListEditor } from "../pick-list-editor";
 import { NormalizationCheckboxGroup } from "../readout-normalization-checkboxes";
@@ -158,7 +161,12 @@ export function ReadoutRow({
                   control={form.control}
                   name={`readouts.${index}.unit`}
                   render={({ field }) => (
-                    <UnitPicker value={field.value} onChange={field.onChange} />
+                    <UnitPicker
+                      value={field.value}
+                      onChange={field.onChange}
+                      readoutName={rd?.name}
+                      usedUnits={readouts.filter((_, i) => i !== index).map((r) => r.unit)}
+                    />
                   )}
                 />
               </div>
@@ -261,6 +269,19 @@ export function ReadoutRow({
               </div>
             )}
 
+            {rd?.data_type === "numeric" && (
+              <div className="grid gap-1">
+                <Label className="text-xs">Replicate value to use</Label>
+                <Controller
+                  control={form.control}
+                  name={`readouts.${index}.best_direction`}
+                  render={({ field: f }) => (
+                    <BestValueSelect value={f.value} onChange={f.onChange} />
+                  )}
+                />
+              </div>
+            )}
+
             {/* Calculated readout toggle */}
             <div className="flex items-center gap-3">
               <Controller
@@ -274,6 +295,42 @@ export function ReadoutRow({
             </div>
             {rd?.is_calculated && (
               <div className="grid gap-1">
+                <Controller
+                  control={form.control}
+                  name={`readouts.${index}.calculation_scope`}
+                  render={({ field: f }) => (
+                    <FormulaScopePresets
+                      scope={f.value}
+                      onScope={(scope) => {
+                        f.onChange(scope);
+                        const aggregation = `readouts.${index}.aggregation` as const;
+                        form.setValue(
+                          aggregation,
+                          aggregationForScope(scope, form.getValues(aggregation)),
+                          { shouldDirty: true },
+                        );
+                      }}
+                      onPreset={(choice) => {
+                        const now = form.getValues(`readouts.${index}`);
+                        form.setValue(`readouts.${index}.calculation_formula`, choice.formula, {
+                          shouldDirty: true,
+                        });
+                        if (!now.name.trim()) rename(choice.name);
+                        if (!now.unit.trim() && choice.unit) {
+                          form.setValue(`readouts.${index}.unit`, choice.unit, {
+                            shouldDirty: true,
+                          });
+                        }
+                        if (!now.best_direction && choice.best) {
+                          form.setValue(`readouts.${index}.best_direction`, choice.best, {
+                            shouldDirty: true,
+                          });
+                        }
+                      }}
+                      sources={perWellSources(readouts.filter((_, i) => i !== index))}
+                    />
+                  )}
+                />
                 <Label className="text-xs">Formula</Label>
                 <Controller
                   control={form.control}

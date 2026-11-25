@@ -23,6 +23,7 @@ from cellar.domain.screening_assay.events import (
     RunApproved,
     RunCompleted,
     RunCreated,
+    RunDateChanged,
     RunHitCriteriaCleared,
     RunHitCriteriaSet,
     RunInstrumentFileImported,
@@ -504,6 +505,29 @@ class Run(AggregateRoot):
             else:
                 raise ValidationError(f"Cannot update field '{key}' on Run")
         self.updated_at = datetime.now(UTC)
+
+    def change_run_date(self, new_date: date) -> None:
+        """The day the experiment ran. Changes only while the run is open, so a completed,
+        approved or locked run keeps the date it was reviewed under."""
+        self._guard_not_locked()
+        if self.status not in (RunStatus.DRAFT, RunStatus.IN_PROGRESS):
+            raise ConflictError(
+                "You can change the run date only while the run is in draft or in progress."
+            )
+        if new_date == self.run_date:
+            return
+        old = self.run_date
+        self.run_date = new_date
+        self.updated_at = datetime.now(UTC)
+        self.register_event(
+            RunDateChanged(
+                aggregate_id=self.id,
+                aggregate_type="Run",
+                workspace_id=self.workspace_id,
+                old_date=old.isoformat(),
+                new_date=new_date.isoformat(),
+            )
+        )
 
     def record_qc_metrics(self, metrics: dict[str, Any]) -> None:
         """Update QC metrics. Blocked when run is locked."""

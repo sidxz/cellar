@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from cellar.domain.workspace_config.protocol_form import (
     ProtocolFormCondition,
     ProtocolFormReadout,
+    ProtocolFormTransition,
 )
 
 BAO = "http://www.bioassayontology.org/bao#"
@@ -26,6 +27,7 @@ class DefaultForm:
     assay_format: tuple[str, str] | None = None  # (BAO code, label)
     assay_format_from_target: bool = False
     is_default: bool = False
+    transitions: tuple[ProtocolFormTransition, ...] = ()
 
 
 def _signal(normalization: str) -> ProtocolFormReadout:
@@ -148,9 +150,14 @@ DEFAULT_PROTOCOL_FORMS: tuple[DefaultForm, ...] = (
         "Binding",
         "Thermal shift (ΔTm)",
         "biochemical",
-        (_value("ΔTm", "°C"),),
+        # The transition makes Tm (Unfolding) and ΔTm (Unfolding); the range is the full
+        # nanoDSF ramp, narrowed on the first run.
+        (),
         assay_format=_BIOCHEMICAL,
         assay_format_from_target=True,
+        transitions=(
+            ProtocolFormTransition("Unfolding", "ratio", 20.0, 95.0, ("tm", "delta_tm")),
+        ),
     ),
     _dr(
         "Receptor function",

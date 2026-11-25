@@ -94,7 +94,7 @@ describe("melt-results", () => {
       step("o", 61, "accepted", "a", "o2"),
       step("ref", 70),
     ];
-    const rows = resultRows([w], positions, steps, noChecks, []);
+    const rows = resultRows([w], positions, steps, []);
     expect(cell(rows, "s")?.status).toBe("several_steps");
     expect(cell(rows, "u")?.status).toBe("provisional");
     expect(cell(rows, "a")?.status).toBe("reviewed");
@@ -130,7 +130,7 @@ describe("melt-results", () => {
       step("x", 40, "unreviewed", "a", "x-low"),
       step("y", 62, "accepted"),
     ];
-    const rows = resultRows([w], positions, steps, noChecks, []);
+    const rows = resultRows([w], positions, steps, []);
     expect(cell(rows, "x")).toMatchObject({
       tm: 40,
       status: "provisional",
@@ -155,7 +155,7 @@ describe("melt-results", () => {
       step("a", 60, "accepted"),
     ];
     const outside = ["n-high", "n-low", "n-other-signal"];
-    const rows = resultRows([w], [pos("n"), pos("a")], steps, noChecks, outside);
+    const rows = resultRows([w], [pos("n"), pos("a")], steps, outside);
     expect(cell(rows, "n")?.outsidePeaks).toEqual([44.2, 91.5]);
     expect(cell(rows, "a")?.outsidePeaks).toEqual([]);
   });
@@ -163,7 +163,7 @@ describe("melt-results", () => {
   it("up and down count hits only, by the sign of their ΔTm", () => {
     const w = win([wp("ref", 70, 0), wp("a", 72, 1.96), wp("b", 60, -10), wp("c", 69, -1)]);
     const positions = [pos("ref", { well_type: "reference" }), pos("a"), pos("b"), pos("c")];
-    const rows = resultRows([w], positions, [], noChecks, []);
+    const rows = resultRows([w], positions, [], []);
     const hits = new Set(["a", "b"]);
     const by = (id: string) => rows.find((r) => r.wellId === id) as (typeof rows)[number];
     expect(matchesFilter(by("a"), ["Main"], "up", hits)).toBe(true);
@@ -195,7 +195,6 @@ describe("melt-results", () => {
         pos("c", { position_label: "Capillary 3" }),
       ],
       [],
-      noChecks,
       [],
     );
     expect(rows[0].sampleText).toBe("CC-014538");
@@ -226,7 +225,7 @@ describe("melt-results", () => {
 
   it("orders references, then samples by largest shift, then controls and blanks", () => {
     const { w, positions } = fixture();
-    const rows = resultRows([w], positions, [], noChecks, []);
+    const rows = resultRows([w], positions, [], []);
     const { pinned, body } = orderRows(rows, ["Main"]);
     expect(pinned.map((r) => r.wellId)).toEqual(["ref"]);
     expect(body.map((r) => r.wellId)).toEqual(["big", "up", "m1", "n", "bl"]);
@@ -234,7 +233,7 @@ describe("melt-results", () => {
 
   it("filters by needs review, up and down", () => {
     const { w, positions } = fixture();
-    const rows = resultRows([w], positions, [step("up", 73)], noChecks, []);
+    const rows = resultRows([w], positions, [step("up", 73)], []);
     const by = (id: string) => rows.find((r) => r.wellId === id) as (typeof rows)[number];
     const hits = new Set(["up", "big", "ref", "bl"]);
     const m = (id: string, f: Parameters<typeof matchesFilter>[2]) =>
@@ -281,7 +280,7 @@ describe("melt-results", () => {
       step("b", 60, "accepted"),
       step("d", 70, "accepted"),
     ];
-    const rows = resultRows([w], positions, steps, noChecks, []);
+    const rows = resultRows([w], positions, steps, []);
     const s = windowSummary(w, rows, positions, noChecks, new Set(["a", "b"]));
     expect(s).toMatchObject({
       needsReview: 1,
@@ -294,7 +293,7 @@ describe("melt-results", () => {
     });
     const s2 = windowSummary(
       w,
-      resultRows([w], positions, [...steps, step("c", 70)], noChecks, []),
+      resultRows([w], positions, [...steps, step("c", 70)], []),
       positions,
       noChecks,
       new Set(),
@@ -307,8 +306,7 @@ describe("melt-results", () => {
     const positions = [pos("ref", { well_type: "reference" }), pos("a")];
     const steps = [step("ref", 70, "accepted"), step("a", 73)];
     const checks = [{ channel_key: "a", differs: ["a"], references_differ: true }] as StepCheck[];
-    const rows = resultRows([w], positions, steps, checks, []);
-    expect(rows[1].cells.Main.differs).toBe(true);
+    const rows = resultRows([w], positions, steps, []);
     const s = windowSummary(w, rows, positions, checks, new Set());
     expect(s.provisional).toBe(1);
     expect(s.referencesDiffer).toBe(true);
@@ -324,7 +322,7 @@ describe("melt-results", () => {
       },
     );
     const positions = [pos("a"), pos("b")];
-    const rows = resultRows([w], positions, [], noChecks, []);
+    const rows = resultRows([w], positions, [], []);
     expect(rows.map((r) => r.cells.Main.status)).toEqual(["no_reference", "no_reference"]);
     const s = windowSummary(w, rows, positions, noChecks, new Set(["a"]));
     expect(s.up === 0 && s.down === 0).toBe(true);
@@ -383,7 +381,7 @@ describe("melt-results", () => {
 
   it("every position gets a row, even with no windows", () => {
     const positions = [pos("a"), pos("b", { well_type: "blank" }), pos("c")];
-    const rows = resultRows([], positions, [], noChecks, []);
+    const rows = resultRows([], positions, [], []);
     expect(rows.map((r) => r.wellId)).toEqual(["a", "b", "c"]);
     expect(rows.every((r) => Object.keys(r.cells).length === 0)).toBe(true);
     expect(worstStatus(rows[0], ["Main"])).toBeNull();
@@ -397,7 +395,7 @@ describe("melt-results", () => {
     const at = (row: string, column: number, label: string) =>
       pos(label, { row, column, position_label: label });
     const inHolderOrder = (positions: CurvePosition[]) =>
-      resultRows([], positions, [], noChecks, [])
+      resultRows([], positions, [], [])
         .sort((a, b) => a.holderRank - b.holderRank)
         .map((r) => r.position);
     const asText = (a: CurvePosition, b: CurvePosition) =>
@@ -427,13 +425,13 @@ describe("melt-results", () => {
       pos("b", { registration_number: "CC-2", molecule_name: "CC-2" }),
       pos("c", { label: "Lipid X" }),
     ];
-    const rows = resultRows([], positions, [], noChecks, []);
+    const rows = resultRows([], positions, [], []);
     expect(rows.map((r) => r.identity.aliases)).toEqual([["Aspirin", "SACC-0455096"], [], []]);
   });
 
   it("shiftRows excludes references, non-samples and missing values, ascending", () => {
     const { w, positions } = fixture();
-    const rows = resultRows([w], positions, [], noChecks, []);
+    const rows = resultRows([w], positions, [], []);
     expect(shiftRows(rows, "Main").map((r) => r.wellId)).toEqual(["big", "m1", "up"]);
   });
 
@@ -449,7 +447,7 @@ describe("melt-results", () => {
       pos("c", { registration_number: "CC-3" }),
       pos("d", { label: "Lipid X" }),
     ];
-    const rows = resultRows([w], positions, [], noChecks, []);
+    const rows = resultRows([w], positions, [], []);
     expect(shiftRows(rows, "Main").map((r) => r.label)).toEqual([
       "CC-1 · SACC-0455096",
       "CC-2 · Aspirin, SACC-0455097 +2",
@@ -465,7 +463,7 @@ describe("melt-results", () => {
       pos("b", { label: "16:0-CoA", position_label: "Capillary 3" }),
       pos("c", { label: "Unique" }),
     ];
-    const rows = resultRows([w], positions, [], noChecks, []);
+    const rows = resultRows([w], positions, [], []);
     expect(shiftRows(rows, "Main").map((r) => r.label)).toEqual([
       "16:0-CoA · Capillary 2",
       "16:0-CoA · Capillary 3",

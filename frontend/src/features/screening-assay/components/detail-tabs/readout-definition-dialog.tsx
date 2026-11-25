@@ -25,7 +25,9 @@ import {
 } from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
+import { UnitPicker } from "@/shared/components/unit-picker";
 import { yLayers } from "../../lib/dose-response-curve-check";
+import { aggregationForScope, perWellSources } from "../../lib/formula-presets";
 import type { ProtocolRef } from "../../lib/formula-tokens";
 import {
   PERCENT_FIT_RANGES,
@@ -47,7 +49,9 @@ import {
   type ReadoutDataType,
   type ReadoutNormalization,
 } from "../../types";
+import { BestValueSelect } from "../best-value-select";
 import { FormulaInput } from "../formula-input";
+import { FormulaScopePresets } from "../formula-scope-presets";
 import { InterceptsEditor } from "../intercepts-editor";
 import { PickListEditor } from "../pick-list-editor";
 import { NormalizationCheckboxGroup } from "../readout-normalization-checkboxes";
@@ -753,6 +757,10 @@ export function ReadoutDefinitionDialog({
     setRdIsCalculated,
     rdCalculationFormula,
     setRdCalculationFormula,
+    rdCalculationScope,
+    setRdCalculationScope,
+    rdBestDirection,
+    setRdBestDirection,
     rdDataType,
     setRdDataType,
     rdUnit,
@@ -877,16 +885,21 @@ export function ReadoutDefinitionDialog({
             <>
               <div className="space-y-1">
                 <Label>Unit</Label>
-                <Input
+                <UnitPicker
                   value={rdUnit}
-                  onChange={(e) => setRdUnit(e.target.value)}
+                  onChange={setRdUnit}
                   placeholder={isAdd ? "e.g. nM, %, µM" : undefined}
+                  readoutName={rdName}
+                  usedUnits={protocol.readout_definitions
+                    .filter((rd) => rd.id !== editingReadoutId)
+                    .map((rd) => rd.unit ?? "")}
                 />
               </div>
               {/* Calculated toggle — only meaningful for numeric (the
                   formula evaluator returns a float). When on, hide
-                  Aggregation + Normalization: the calc engine ignores
-                  both for is_calculated readouts. */}
+                  Normalization, and Aggregation unless the formula is
+                  worked out for each well: only then are its values
+                  combined per compound. */}
               {rdDataType === "numeric" && (
                 <div className="flex items-center gap-3 pt-1">
                   <Switch
@@ -904,6 +917,23 @@ export function ReadoutDefinitionDialog({
               )}
               {rdIsCalculated && rdDataType === "numeric" && (
                 <div className="space-y-1">
+                  <FormulaScopePresets
+                    scope={rdCalculationScope}
+                    onScope={(scope) => {
+                      setRdCalculationScope(scope);
+                      setRdAggregation(aggregationForScope(scope, rdAggregation));
+                    }}
+                    onPreset={(choice) => {
+                      setRdCalculationFormula(choice.formula);
+                      if (!rdName.trim()) setRdName(choice.name);
+                      if (!rdUnit.trim() && choice.unit) setRdUnit(choice.unit);
+                      if (!rdBestDirection && choice.best) setRdBestDirection(choice.best);
+                    }}
+                    sources={perWellSources(
+                      protocol.readout_definitions.filter((rd) => rd.id !== editingReadoutId),
+                    )}
+                    disabled={!isAdd && !canRestructure}
+                  />
                   <Label>Formula</Label>
                   <FormulaInput
                     value={rdCalculationFormula}
@@ -923,36 +953,45 @@ export function ReadoutDefinitionDialog({
                   </p>
                 </div>
               )}
+              {(!rdIsCalculated || rdCalculationScope === "well") && (
+                <div className="space-y-1">
+                  <Label>Aggregation</Label>
+                  <Select
+                    value={rdAggregation}
+                    onValueChange={setRdAggregation}
+                    disabled={!isAdd && !canRestructure}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(READOUT_AGGREGATION_LABELS).map(([val, label]) => (
+                        <SelectItem key={val} value={val}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {/* A thermal shift window's readouts keep their own reading (by size). */}
+              {rdDataType === "numeric" &&
+                !protocol.readout_definitions.find((rd) => rd.id === editingReadoutId)
+                  ?.melt_config && (
+                  <div className="space-y-1">
+                    <Label>Replicate value to use</Label>
+                    <BestValueSelect value={rdBestDirection} onChange={setRdBestDirection} />
+                  </div>
+                )}
               {!rdIsCalculated && (
-                <>
-                  <div className="space-y-1">
-                    <Label>Aggregation</Label>
-                    <Select
-                      value={rdAggregation}
-                      onValueChange={setRdAggregation}
-                      disabled={!isAdd && !canRestructure}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(READOUT_AGGREGATION_LABELS).map(([val, label]) => (
-                          <SelectItem key={val} value={val}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Normalization</Label>
-                    <NormalizationCheckboxGroup
-                      value={rdNormalizations}
-                      onChange={setRdNormalizations}
-                      disabled={!isAdd && !canRestructure}
-                    />
-                  </div>
-                </>
+                <div className="space-y-1">
+                  <Label>Normalization</Label>
+                  <NormalizationCheckboxGroup
+                    value={rdNormalizations}
+                    onChange={setRdNormalizations}
+                    disabled={!isAdd && !canRestructure}
+                  />
+                </div>
               )}
             </>
           )}

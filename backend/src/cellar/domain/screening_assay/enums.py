@@ -188,6 +188,13 @@ class HillSlopeConstraint(StrEnum):
     NEGATIVE_ONLY = "negative_only"
 
 
+class CalculationScope(StrEnum):
+    """What a calculated readout's formula is worked out for."""
+
+    COMPOUND = "compound"  # each compound's averaged values
+    WELL = "well"  # each well's values and its plate's control averages
+
+
 class NormalizationScope(StrEnum):
     """Scope for control-based normalization of readout values."""
 

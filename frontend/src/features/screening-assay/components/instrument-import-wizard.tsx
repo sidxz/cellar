@@ -6,6 +6,7 @@ import { useCallback, useId, useMemo, useRef } from "react";
 import { CsvDropzone } from "@/shared/components/csv-dropzone";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { Checkbox } from "@/shared/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -22,16 +23,22 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { WizardStepIndicator } from "@/shared/components/wizard-step-indicator";
+import { formatDate } from "@/shared/lib/format-date";
 import { formatCount, formatFileSize } from "@/shared/lib/format-number";
 import { useInstrumentFileFormats } from "../hooks/use-instrument-import";
 import { useInstrumentImportWizard } from "../hooks/use-instrument-import-wizard";
 import {
   type LabellingDraft,
+  type PositionDraft,
+  isMeltPreview,
   labellingProblem,
   labellingSummary,
   positionKey,
   selectableReadouts,
   seriesKey,
+  suggestReference,
+  unlabelledUsed,
+  withReference,
 } from "../lib/instrument-labelling";
 import {
   DOSE_UNIT_LABELS,
@@ -49,12 +56,19 @@ const NO_READOUT = "__none__";
 
 interface InstrumentImportWizardProps {
   runId: string;
+  /** The run's date (ISO day): the file's own day is offered when it differs. */
+  runDate: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function InstrumentImportWizard({ runId, open, onOpenChange }: InstrumentImportWizardProps) {
-  const w = useInstrumentImportWizard({ runId, onOpenChange });
+export function InstrumentImportWizard({
+  runId,
+  runDate,
+  open,
+  onOpenChange,
+}: InstrumentImportWizardProps) {
+  const w = useInstrumentImportWizard({ runId, runDate, onOpenChange });
   const { step, preview, result, isPreviewing, isImporting, canImport, setStep } = w;
 
   const hints = useMemo(
@@ -120,6 +134,12 @@ export function InstrumentImportWizard({ runId, open, onOpenChange }: Instrument
             </div>
           )}
 
+          {step === 2 && preview && isMeltPreview(preview) && (
+            <ReferencePicker
+              rows={w.draft.positions}
+              onPick={(key) => w.replacePositions(withReference(w.draft.positions, key))}
+            />
+          )}
           {step === 2 && preview && (
             <LabellingTable
               rows={w.draft.positions}
@@ -140,7 +160,15 @@ export function InstrumentImportWizard({ runId, open, onOpenChange }: Instrument
           )}
 
           {step === 4 && preview && !result && (
-            <ReviewStep preview={preview} draft={w.draft} error={w.error} />
+            <ReviewStep
+              preview={preview}
+              draft={w.draft}
+              error={w.error}
+              onReplacePositions={w.replacePositions}
+              fileDate={w.fileDate}
+              useFileDate={w.useFileDate}
+              onUseFileDate={w.setUseFileDate}
+            />
           )}
           {step === 4 && result && <ResultView result={result} />}
         </div>
@@ -346,14 +374,69 @@ function ReviewStep({
   preview,
   draft,
   error,
+  onReplacePositions,
+  fileDate,
+  useFileDate,
+  onUseFileDate,
 }: {
   preview: InstrumentPreview;
   draft: LabellingDraft;
   error: string | null;
+  onReplacePositions: (rows: PositionDraft[]) => void;
+  fileDate: string | null;
+  useFileDate: boolean;
+  onUseFileDate: (use: boolean) => void;
 }) {
   const s = labellingSummary(draft, preview);
+  const dateId = useId();
+  const unlabelled = new Set(unlabelledUsed(draft.positions));
+  const unlabelledNames = new Intl.ListFormat("en-US", { type: "conjunction" }).format(
+    draft.positions.filter((p) => unlabelled.has(p.key)).map((p) => p.positionLabel),
+  );
+  const noReference =
+    isMeltPreview(preview) && !draft.positions.some((p) => p.used && p.wellType === "reference");
   return (
     <div className="space-y-3 py-2">
+      {noReference && (
+        <Notice tone="warn">
+          This run has no marked reference. It can report Tm. Mark a reference for ΔTm.
+        </Notice>
+      )}
+      {unlabelled.size > 0 && (
+        <Notice tone="warn">
+          <span className="flex flex-wrap items-center gap-2">
+            <span>
+              {unlabelled.size === 1
+                ? `The file has no label for ${unlabelledNames}. Is this capillary empty?`
+                : `The file has no labels for ${unlabelledNames}. Are these capillaries empty?`}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                onReplacePositions(
+                  draft.positions.map((p) => (unlabelled.has(p.key) ? { ...p, used: false } : p)),
+                )
+              }
+            >
+              {unlabelled.size === 1 ? "Mark capillary unused" : "Mark capillaries unused"}
+            </Button>
+          </span>
+        </Notice>
+      )}
+      {fileDate && (
+        <div className="flex items-center gap-2 text-sm">
+          <Checkbox
+            id={dateId}
+            checked={useFileDate}
+            onCheckedChange={(v) => onUseFileDate(v === true)}
+          />
+          <label htmlFor={dateId}>
+            Use the instrument's recording date ({formatDate(fileDate)}) as the run date.
+          </label>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <StatCard label="positions used" value={s.used} />
         <StatCard label="positions unused" value={s.unused} />
@@ -413,6 +496,46 @@ function ResultView({ result }: { result: InstrumentImportResult }) {
           {warning}
         </Notice>
       ))}
+    </div>
+  );
+}
+
+// ─── Step 2 — the reference ────────────────────────────────────────────────
+
+/** ΔTm is measured against the reference: ask for it by name, above the table. */
+function ReferencePicker({
+  rows,
+  onPick,
+}: {
+  rows: PositionDraft[];
+  onPick: (key: string) => void;
+}) {
+  const id = useId();
+  const current = rows.find((r) => r.wellType === "reference")?.key;
+  const suggested = current ? undefined : rows.find((r) => r.key === suggestReference(rows));
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+      <label htmlFor={id}>
+        <b>Reference:</b> the target with no compound (for example, DMSO or vehicle only). ΔTm is
+        calculated against its Tm.
+      </label>
+      <Select value={current ?? ""} onValueChange={onPick}>
+        <SelectTrigger id={id} className="h-8 w-64" aria-label="Reference position">
+          <SelectValue placeholder="Choose a reference position" />
+        </SelectTrigger>
+        <SelectContent>
+          {rows.map((r) => (
+            <SelectItem key={r.key} value={r.key}>
+              {r.label ? `${r.positionLabel} · ${r.label}` : r.positionLabel}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {suggested && (
+        <Button type="button" size="sm" variant="outline" onClick={() => onPick(suggested.key)}>
+          Use {suggested.positionLabel} · {suggested.label}
+        </Button>
+      )}
     </div>
   );
 }

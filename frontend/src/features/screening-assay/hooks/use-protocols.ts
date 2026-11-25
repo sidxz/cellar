@@ -4,20 +4,30 @@ import { createCrudHooks } from "@/shared/hooks/create-crud-hooks";
 import { API_V1, customInstance } from "@/shared/lib/api/custom-instance";
 import type {
   AddConditionDefinitionRequest,
+  AddReadoutDefinitionRequest,
   AddTemperatureWindowRequest,
   CorrectProtocolRequest,
   ProtocolSummaryResponse,
   ReadoutUsageResponse,
   SetDiscriminatorRequest,
+  TransitionRangeChangedResponse,
+  TransitionRangePreviewResponse,
   UpdateConditionDefinitionRequest,
+  UpdateReadoutDefinitionRequest,
 } from "@/shared/lib/api/model";
-import { showError, showSuccess } from "@/shared/lib/toast";
+import { showError, showSuccess, showWarning } from "@/shared/lib/toast";
 import type { PaginatedResponse } from "@/shared/types/pagination";
 import { unwrapList } from "@/shared/types/pagination";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { referenceKey } from "../lib/protocol-references";
 import type { CreateProtocolInput, Protocol, ProtocolReference } from "../types";
-import { MELTING_ANALYSIS_KEY, PROTOCOLS_KEY } from "./query-keys";
+import {
+  MELTING_ANALYSIS_KEY,
+  PROTOCOLS_KEY,
+  READOUT_DATA_KEY,
+  RUNS_KEY,
+  RUN_KEY,
+} from "./query-keys";
 
 const protocolHooks = createCrudHooks<
   Protocol,
@@ -155,20 +165,7 @@ export function useReadoutUsage(protocolId: string, enabled: boolean) {
 export function useAddReadoutDefinition(protocolId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: {
-      name: string;
-      data_type: string;
-      unit?: string | null;
-      aggregation?: string;
-      normalizations?: string[];
-      normalization?: string;
-      is_calculated?: boolean;
-      calculation_formula?: string | null;
-      display_order?: number;
-      description?: string | null;
-      pick_list_values?: Array<{ label: string; color?: string | null } | string> | null;
-      dose_response_config?: Record<string, unknown> | null;
-    }) =>
+    mutationFn: (data: AddReadoutDefinitionRequest) =>
       customInstance<Protocol>({
         url: `${API_V1}/protocols/${protocolId}/readout-definitions`,
         method: "POST",
@@ -200,6 +197,59 @@ export function useAddTemperatureWindow(protocolId: string) {
   });
 }
 
+export interface TransitionRange {
+  window: string;
+  low: number;
+  high: number;
+}
+
+/** GET …/temperature-windows/{window}/range-change: what moving a transition's range would do
+ *  to the protocol's other runs (``runId`` is the run asking, left out). Changes nothing. */
+export function fetchTransitionRangePreview(
+  protocolId: string,
+  { window, low, high }: TransitionRange,
+  runId?: string,
+) {
+  return customInstance<TransitionRangePreviewResponse>({
+    url: `${API_V1}/protocols/${protocolId}/temperature-windows/${encodeURIComponent(window)}/range-change`,
+    method: "GET",
+    params: { low, high, ...(runId ? { run_id: runId } : {}) },
+  });
+}
+
+/** PATCH …/temperature-windows/{window}: move a transition's range; the protocol's open runs
+ *  with traces are recalculated. */
+export function useChangeTransitionRange(protocolId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ window, low, high }: TransitionRange) =>
+      customInstance<TransitionRangeChangedResponse>({
+        url: `${API_V1}/protocols/${protocolId}/temperature-windows/${encodeURIComponent(window)}`,
+        method: "PATCH",
+        data: { low, high },
+      }),
+    onSuccess: (changed, { window, low, high }) => {
+      for (const queryKey of [
+        PROTOCOLS_KEY,
+        MELTING_ANALYSIS_KEY,
+        READOUT_DATA_KEY,
+        RUNS_KEY,
+        RUN_KEY,
+      ]) {
+        qc.invalidateQueries({ queryKey });
+      }
+      const stale = changed.runs_not_recalculated ?? 0;
+      if (stale > 0) {
+        showWarning(
+          `The range for ${window} is now ${low}–${high} °C. ${stale} ${stale === 1 ? "run" : "runs"} kept the old values because recalculation failed. Select Recompute for each affected run.`,
+        );
+      } else {
+        showSuccess(`The range for ${window} is now ${low}–${high} °C.`);
+      }
+    },
+  });
+}
+
 export function useUpdateReadoutDefinition(protocolId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -208,21 +258,7 @@ export function useUpdateReadoutDefinition(protocolId: string) {
       data,
     }: {
       definitionId: string;
-      data: {
-        name?: string;
-        description?: string | null;
-        data_type?: string;
-        unit?: string | null;
-        aggregation?: string;
-        precision?: number | null;
-        normalizations?: string[];
-        normalization?: string;
-        is_calculated?: boolean;
-        calculation_formula?: string | null;
-        display_order?: number;
-        pick_list_values?: Array<{ label: string; color?: string | null } | string> | null;
-        dose_response_config?: Record<string, unknown> | null;
-      };
+      data: UpdateReadoutDefinitionRequest;
     }) =>
       customInstance<Protocol>({
         url: `${API_V1}/protocols/${protocolId}/readout-definitions/${definitionId}`,

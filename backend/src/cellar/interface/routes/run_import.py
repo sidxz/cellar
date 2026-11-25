@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 import structlog
@@ -949,6 +949,8 @@ class InstrumentPreviewResponse(BaseModel):
     readouts: list[ReadoutOptionModel]
     settings: dict[str, str]
     warnings: list[str]
+    # The day the instrument ran, when the file says: offered as the run's date.
+    recorded_on: date | None = None
 
     @classmethod
     def from_result(cls, p: InstrumentFilePreview) -> InstrumentPreviewResponse:
@@ -1008,6 +1010,7 @@ class InstrumentPreviewResponse(BaseModel):
             readouts=[ReadoutOptionModel(id=r.id, name=r.name, unit=r.unit) for r in p.readouts],
             settings=dict(p.settings),
             warnings=list(p.warnings),
+            recorded_on=p.recorded_on,
         )
 
 
@@ -1092,12 +1095,20 @@ class InstrumentImportResponse(BaseModel):
         )
 
 
+class InstrumentSignalModel(BaseModel):
+    # Stable within the format; a transition names its signal by this key.
+    key: str
+    label: str
+
+
 class InstrumentFileFormatModel(BaseModel):
     id: str
     # The format's name, printed as given.
     label: str
     # One sentence telling the user which export to make, printed as given.
     hint: str
+    # The signals its files can carry, in display order.
+    signals: list[InstrumentSignalModel] = []
 
 
 class InstrumentFileFormatsResponse(BaseModel):
@@ -1109,7 +1120,13 @@ class InstrumentFileFormatsResponse(BaseModel):
     ) -> InstrumentFileFormatsResponse:
         return cls(
             formats=[
-                InstrumentFileFormatModel(id=f.id, label=f.label, hint=f.hint) for f in formats
+                InstrumentFileFormatModel(
+                    id=f.id,
+                    label=f.label,
+                    hint=f.hint,
+                    signals=[InstrumentSignalModel(key=g.key, label=g.label) for g in f.signals],
+                )
+                for f in formats
             ]
         )
 

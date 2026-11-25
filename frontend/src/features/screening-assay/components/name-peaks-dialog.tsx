@@ -369,7 +369,7 @@ function NamePeaks({
                 href={`/assays/protocols/${protocolId}#setup`}
                 className="text-muted-foreground underline underline-offset-4"
               >
-                Changing a published transition's range needs a new protocol version
+                Change a transition's range on the protocol's Setup tab
               </Link>
             )}
           </div>

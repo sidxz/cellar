@@ -65,6 +65,7 @@ import {
   useStartRun,
   useUnlockRun,
 } from "../hooks/use-runs";
+import { runTitle } from "../lib/run-title";
 import type { Run, RunStatus } from "../types";
 import { ResetRunDataDialog } from "./reset-run-data-dialog";
 import { RunDataPanel } from "./run-data-panel";
@@ -411,7 +412,7 @@ export function RunDetail({ runId }: RunDetailProps) {
         query={query}
         backHref={protocol ? `/assays/protocols/${protocol.id}` : "/assays"}
         backLabel={protocol ? `Back to ${protocol.name}` : "Back to Protocols"}
-        title={(r) => `Run ${r.run_date} · ${memberName(r.operator) || "Scientist unavailable"}`}
+        title={(r) => runTitle(r, memberName(r.operator))}
         subtitle={(r) => <RunSummaryCard run={r} />}
         breadcrumbTrail={(r) => [
           { label: "Protocols", href: "/assays" },

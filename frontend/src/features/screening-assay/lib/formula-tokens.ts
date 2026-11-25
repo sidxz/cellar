@@ -12,6 +12,17 @@
  * `backend/src/cellar/infrastructure/computation/asteval_evaluator.py:_MATH_SYMBOLS`.
  */
 
+/** A per-well formula's control averages over the same plate: `neg_mean([Tm])`. Keep in sync
+ *  with `backend/src/cellar/domain/screening_assay/control_functions.py:CONTROL_FUNCTIONS`. */
+export const FORMULA_CONTROL_FUNCTIONS: readonly string[] = [
+  "neg_mean",
+  "pos_mean",
+  "ref_mean",
+  "blank_mean",
+  "neg_sd",
+  "pos_sd",
+] as const;
+
 /** Math symbols and constants the asteval evaluator exposes. */
 export const FORMULA_MATH_SYMBOLS: readonly string[] = [
   "log",
@@ -111,7 +122,11 @@ export function validateFormula(
   const { stripped: bare, bracketNames } = stripBrackets(noCross);
 
   const readoutSet = new Set<string>(availableReadoutNames);
-  const knownSet = new Set<string>([...FORMULA_MATH_SYMBOLS, ...availableReadoutNames]);
+  const knownSet = new Set<string>([
+    ...FORMULA_MATH_SYMBOLS,
+    ...FORMULA_CONTROL_FUNCTIONS,
+    ...availableReadoutNames,
+  ]);
   const unknown: string[] = [];
   const known: string[] = [];
   const seen = new Set<string>();
@@ -300,6 +315,12 @@ export function buildSuggestions(
   for (const fn of FORMULA_MATH_SYMBOLS) {
     if (fn.toLowerCase().startsWith(partial)) {
       mathHits.push({ value: fn, kind: "math", hint: "fn" });
+    }
+  }
+
+  for (const fn of FORMULA_CONTROL_FUNCTIONS) {
+    if (fn.startsWith(partial)) {
+      mathHits.push({ value: fn, kind: "math", hint: "control average" });
     }
   }
 

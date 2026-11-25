@@ -20,6 +20,8 @@ vi.mock("@/shared/lib/api/custom-instance", async (importOriginal) => ({
 }));
 
 let channels: { key: string; label: string }[] = [];
+let signals: { key: string; label: string }[] = [];
+vi.mock("../hooks/use-instrument-import", () => ({ useInstrumentSignals: () => signals }));
 vi.mock("../hooks/use-curve-positions", () => ({
   useCurvePositions: () => ({ data: { runs: [{ channels }, { channels }] } }),
 }));
@@ -225,5 +227,23 @@ describe("TemperatureWindowDialog", () => {
     fireEvent.change(screen.getByLabelText("Concentration (µM)"), { target: { value: "50" } });
     expect(screen.getByText("This transition already has it.")).toBeInTheDocument();
     expect(save()).toBeDisabled();
+  });
+});
+
+describe("TemperatureWindowDialog before any run has traces", () => {
+  beforeEach(() => {
+    readouts = [];
+    channels = [];
+    signals = [
+      { key: "ratio", label: "Ratio 350/330" },
+      { key: "f330", label: "330 nm" },
+    ];
+  });
+
+  it("offers the instrument formats' signals", () => {
+    renderDialog();
+    expect(screen.queryByText(/Import a run with traces first/)).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Ratio 350/330" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "330 nm" })).toBeInTheDocument();
   });
 });

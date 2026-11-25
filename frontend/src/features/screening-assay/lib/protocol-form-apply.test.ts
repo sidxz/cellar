@@ -6,6 +6,7 @@ import {
   formsForCategory,
   pickFormForCategory,
   readoutsFromForm,
+  transitionsFromForm,
 } from "./protocol-form-apply";
 
 const form = (over: Partial<ProtocolForm>): ProtocolForm =>
@@ -171,5 +172,23 @@ describe("conditionsFromForm", () => {
       },
       { name: "Time", data_type: "numeric", unit: "h", pick_list_values: [], fixed_value: "" },
     ]);
+  });
+});
+
+describe("transitionsFromForm", () => {
+  it("turns the form's transition templates into transition blocks", () => {
+    const f = form({
+      readout_templates: [],
+      transition_templates: [
+        { window: "Unfolding", channel_key: "ratio", low: 20, high: 95, measures: ["delta_tm"] },
+      ],
+    });
+    expect(transitionsFromForm(f)).toEqual([
+      { name: "Unfolding", channel_key: "ratio", low: "20", high: "95", tm: false, delta_tm: true },
+    ]);
+  });
+
+  it("gives none for a form without transitions", () => {
+    expect(transitionsFromForm(form({}))).toEqual([]);
   });
 });

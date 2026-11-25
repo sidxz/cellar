@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { yLayers } from "../../lib/dose-response-curve-check";
+import type { BestDirection } from "../../lib/formula-presets";
 import { PERCENT_FIT_RANGES, WELL_CONC_X } from "../../lib/readout-constants";
 import type {
   CurveType,
@@ -12,6 +13,7 @@ import type {
   Protocol,
   ReadoutNormalization,
 } from "../../types";
+import type { CalculationScope } from "../formula-scope-presets";
 
 // ---------------------------------------------------------------------------
 // Tri-state parameter mode for Top / Bottom curve-fit constraints.
@@ -49,6 +51,11 @@ export interface ReadoutDefinitionFormReturn {
   setRdIsCalculated: (v: boolean) => void;
   rdCalculationFormula: string;
   setRdCalculationFormula: (v: string) => void;
+  rdCalculationScope: CalculationScope;
+  setRdCalculationScope: (v: CalculationScope) => void;
+  /** Which of a compound's values stands for it; "" reads a number highest. */
+  rdBestDirection: BestDirection | "";
+  setRdBestDirection: (v: BestDirection | "") => void;
   rdDataType: string;
   setRdDataType: (v: string) => void;
   rdUnit: string;
@@ -147,6 +154,8 @@ export function useReadoutDefinitionForm(): ReadoutDefinitionFormReturn {
   const [rdDescription, setRdDescription] = useState("");
   const [rdIsCalculated, setRdIsCalculated] = useState(false);
   const [rdCalculationFormula, setRdCalculationFormula] = useState("");
+  const [rdCalculationScope, setRdCalculationScope] = useState<CalculationScope>("compound");
+  const [rdBestDirection, setRdBestDirection] = useState<BestDirection | "">("");
   const [rdDataType, setRdDataType] = useState("numeric");
   const [rdUnit, setRdUnit] = useState("");
   const [rdAggregation, setRdAggregation] = useState("none");
@@ -266,6 +275,8 @@ export function useReadoutDefinitionForm(): ReadoutDefinitionFormReturn {
     setRdPickListValues(rd.pick_list_values ?? []);
     setRdIsCalculated(rd.is_calculated);
     setRdCalculationFormula(rd.calculation_formula ?? "");
+    setRdCalculationScope(rd.calculation_scope === "well" ? "well" : "compound");
+    setRdBestDirection(rd.best_direction ?? "");
     if (rd.dose_response_config) {
       const cfg = rd.dose_response_config;
       setDrCurveType(cfg.curve_type);
@@ -348,6 +359,8 @@ export function useReadoutDefinitionForm(): ReadoutDefinitionFormReturn {
     setRdPickListValues([]);
     setRdIsCalculated(false);
     setRdCalculationFormula("");
+    setRdCalculationScope("compound");
+    setRdBestDirection("");
     resetDoseResponseFields();
   };
 
@@ -487,6 +500,10 @@ export function useReadoutDefinitionForm(): ReadoutDefinitionFormReturn {
     setRdIsCalculated,
     rdCalculationFormula,
     setRdCalculationFormula,
+    rdCalculationScope,
+    setRdCalculationScope,
+    rdBestDirection,
+    setRdBestDirection,
     rdDataType,
     setRdDataType,
     rdUnit,

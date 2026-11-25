@@ -58,6 +58,16 @@ class ProtocolFormConditionTemplate(BaseModel):
     pick_list_values: list[str] | None = None
 
 
+class ProtocolFormTransitionTemplate(BaseModel):
+    """A transition protocols made from the form start with (thermal shift)."""
+
+    window: str
+    channel_key: str
+    low: float
+    high: float
+    measures: list[str]
+
+
 class ProtocolFormOntologyDefaultTemplate(BaseModel):
     slot_name: str
     terms: list[dict[str, Any]] = []
@@ -75,6 +85,7 @@ class ProtocolFormResponse(BaseModel):
     readout_templates: list[ProtocolFormReadoutTemplate]
     condition_templates: list[ProtocolFormConditionTemplate] | None = None
     ontology_defaults: list[ProtocolFormOntologyDefaultTemplate] | None = None
+    transition_templates: list[ProtocolFormTransitionTemplate] = []
     version: int
 
     @classmethod
@@ -101,6 +112,9 @@ class ProtocolFormResponse(BaseModel):
             ]
             if form.ontology_defaults
             else None,
+            transition_templates=[
+                ProtocolFormTransitionTemplate(**t.to_dict()) for t in form.transition_templates
+            ],
             version=form.version,
         )
 
@@ -112,9 +126,10 @@ class CreateProtocolFormBody(BaseModel):
     is_default: bool = False
     category_id: uuid.UUID | None = None
     assay_format_from_target: bool = False
-    readout_templates: list[ProtocolFormReadoutTemplate]
+    readout_templates: list[ProtocolFormReadoutTemplate] = []
     condition_templates: list[ProtocolFormConditionTemplate] | None = None
     ontology_defaults: list[ProtocolFormOntologyDefaultTemplate] | None = None
+    transition_templates: list[ProtocolFormTransitionTemplate] = []
 
 
 class UpdateProtocolFormBody(BaseModel):
@@ -127,6 +142,7 @@ class UpdateProtocolFormBody(BaseModel):
     readout_templates: list[ProtocolFormReadoutTemplate] | None = None
     condition_templates: list[ProtocolFormConditionTemplate] | None = None
     ontology_defaults: list[ProtocolFormOntologyDefaultTemplate] | None = None
+    transition_templates: list[ProtocolFormTransitionTemplate] | None = None
 
 
 @router.get("", response_model=list[ProtocolFormResponse])
@@ -160,6 +176,7 @@ async def create_protocol_form(
         ontology_defaults=[t.model_dump() for t in body.ontology_defaults]
         if body.ontology_defaults is not None
         else None,
+        transition_templates=[t.model_dump() for t in body.transition_templates],
     )
     form = result_to_response(await use_case(command, auth=auth))
     return ProtocolFormResponse.from_domain(form)
@@ -198,7 +215,12 @@ async def update_protocol_form(
         "assay_format_from_target",
     ):
         cmd_fields[attr] = getattr(body, attr) if attr in body.model_fields_set else UNSET
-    for attr in ("readout_templates", "condition_templates", "ontology_defaults"):
+    for attr in (
+        "readout_templates",
+        "condition_templates",
+        "ontology_defaults",
+        "transition_templates",
+    ):
         if attr in body.model_fields_set:
             templates = getattr(body, attr)
             cmd_fields[attr] = None if templates is None else [t.model_dump() for t in templates]

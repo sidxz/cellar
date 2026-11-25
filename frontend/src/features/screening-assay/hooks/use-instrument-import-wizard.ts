@@ -5,13 +5,17 @@ import {
   type PositionDraft,
   buildLabelling,
   draftFromPreview,
+  fileDateOffer,
   setRoleForPositions,
 } from "../lib/instrument-labelling";
 import type { InstrumentImportResult, InstrumentPreview, WellType } from "../types";
 import { useImportInstrumentFile, usePreviewInstrumentFile } from "./use-instrument-import";
+import { useUpdateRun } from "./use-runs";
 
 export interface UseInstrumentImportWizardOptions {
   runId: string;
+  /** The run's date (ISO day), to offer the file's own day when it differs. */
+  runDate: string;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -33,6 +37,11 @@ export interface UseInstrumentImportWizardResult {
   /** The positions after a layout file was applied. */
   replacePositions: (rows: PositionDraft[]) => void;
   setSeriesReadout: (key: string, readoutId: string | null) => void;
+  /** The day the file was recorded, when the run is dated otherwise; null otherwise. */
+  fileDate: string | null;
+  /** Date the run by the file once imported; ticked whenever there is a day to offer. */
+  useFileDate: boolean;
+  setUseFileDate: (use: boolean) => void;
   setStep: (s: 1 | 2 | 3 | 4) => void;
   handleImport: () => void;
   handleOpenChange: (next: boolean) => void;
@@ -52,6 +61,7 @@ export function apiReason(e: unknown): string {
 
 export function useInstrumentImportWizard({
   runId,
+  runDate,
   onOpenChange,
 }: UseInstrumentImportWizardOptions): UseInstrumentImportWizardResult {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -60,9 +70,11 @@ export function useInstrumentImportWizard({
   const [draft, setDraft] = useState<LabellingDraft>(EMPTY_DRAFT);
   const [result, setResult] = useState<InstrumentImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [useFileDate, setUseFileDate] = useState(true);
 
   const previewMutation = usePreviewInstrumentFile(runId);
   const importMutation = useImportInstrumentFile(runId);
+  const updateRun = useUpdateRun();
   // Mutation objects change every render; reset them from a stable callback.
   const mutationsRef = useRef({ previewMutation, importMutation });
   mutationsRef.current = { previewMutation, importMutation };
@@ -76,6 +88,7 @@ export function useInstrumentImportWizard({
         setDraft(EMPTY_DRAFT);
         setResult(null);
         setError(null);
+        setUseFileDate(true);
         mutationsRef.current.previewMutation.reset();
         mutationsRef.current.importMutation.reset();
       }
@@ -128,17 +141,23 @@ export function useInstrumentImportWizard({
     [draft, preview],
   );
 
+  const fileDate = preview ? fileDateOffer(preview, runDate) : null;
+
   const handleImport = useCallback(() => {
     if (!file || !labelling) return;
     setError(null);
     importMutation.mutate(
       { file, labelling },
       {
-        onSuccess: setResult,
+        onSuccess: (r) => {
+          setResult(r);
+          // The data is in; the date follows it. A refusal is the mutation's own toast.
+          if (fileDate && useFileDate) updateRun.mutate({ runId, data: { run_date: fileDate } });
+        },
         onError: (e) => setError(apiReason(e)),
       },
     );
-  }, [file, labelling, importMutation]);
+  }, [file, labelling, importMutation, fileDate, useFileDate, updateRun, runId]);
 
   return {
     step,
@@ -155,6 +174,9 @@ export function useInstrumentImportWizard({
     setRole,
     replacePositions,
     setSeriesReadout,
+    fileDate,
+    useFileDate,
+    setUseFileDate,
     setStep,
     handleImport,
     handleOpenChange,

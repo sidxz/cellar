@@ -42,6 +42,7 @@ from cellar.application.screening.long_format_normalizer import (
     ReadoutColumn,
     SuggestedMapping,
 )
+from cellar.application.screening.named_compound import find_named_compound
 from cellar.domain.chemical_registration.repository import MoleculeRepository
 from cellar.domain.inventory.repository import BatchRepository
 from cellar.domain.shared.enums import PlateFormat, WellType
@@ -177,7 +178,7 @@ async def _build_compound_index(
 ) -> dict[str, CompoundCandidate]:
     """Resolve every distinct ``compound_ref`` to a ``CompoundCandidate``.
 
-    One ``find_by_identifier`` per distinct compound_ref + one
+    One ``find_named_compound`` per distinct compound_ref + one
     ``find_by_molecule`` per distinct molecule_id (so re-listed compounds
     don't re-fetch). Identifiers that resolve to no molecule are simply
     omitted; the resolver then surfaces them as ``unmatched_compound_refs``.
@@ -189,7 +190,7 @@ async def _build_compound_index(
         if not r.compound_ref or r.compound_ref in seen_refs:
             continue
         seen_refs.add(r.compound_ref)
-        molecule = await molecule_repo.find_by_identifier(workspace_id, r.compound_ref)
+        molecule = await find_named_compound(molecule_repo, workspace_id, r.compound_ref)
         if molecule is None:
             continue
         cached = batches_by_molecule.get(molecule.id)

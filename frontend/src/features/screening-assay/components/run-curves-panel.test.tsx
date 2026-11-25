@@ -221,9 +221,13 @@ function choose(name: string, option: string) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
-function analysisSetting(name: string) {
-  fireEvent.keyDown(screen.getByRole("button", { name: "Analysis settings" }), { key: "Enter" });
-  fireEvent.click(screen.getByRole("menuitem", { name }));
+/** The thermal header's analysis buttons: Transitions names them, Labels edits the labelling. */
+function analysisSetting(name: "Name transitions" | "Edit labeling") {
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: name === "Edit labeling" ? "Edit labels" : "Name transitions",
+    }),
+  );
 }
 
 const drawnWells = () => lastPlot().data.map((t) => t.meta);
@@ -531,15 +535,11 @@ describe("RunCurvesPanel", () => {
         },
       ];
       render(<RunCurvesPanel runId="r1" run={{ ...RUN, status: "completed" }} />);
-      for (const name of ["Mark reviewed", "Add peak"])
+      // Every action is in plain sight, no menu.
+      for (const name of ["Exclude", "Move", "Looks right", "Add peak"])
         expect(screen.getByRole("button", { name })).toBeEnabled();
-      fireEvent.keyDown(screen.getByRole("button", { name: "Actions for peak at 59 °C" }), {
-        key: "Enter",
-      });
-      for (const name of ["Exclude peak", "Edit temperature"])
-        expect(screen.getByRole("menuitem", { name })).toBeEnabled();
       // The only peak, inside the only transition: there is nothing to choose.
-      expect(screen.queryByRole("menuitem", { name: "Use as Tm" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Use as Tm" })).not.toBeInTheDocument();
     });
 
     it("selects the first position needing review on load", () => {
@@ -589,7 +589,7 @@ describe("RunCurvesPanel", () => {
       expect(screen.getByRole("button", { name: "Instrument values" })).toBeInTheDocument();
       // A compact key stands in for the generic legend.
       const key = screen.getByTestId("curve-key");
-      for (const t of ["Reference", "Selected sample", "Reviewed peak", "Unreviewed peak", "Onset"])
+      for (const t of ["Reference", "Selected sample", "Checked peak", "Instrument peak", "Onset"])
         expect(within(key).getByText(t)).toBeInTheDocument();
       fireEvent.click(gridRow("Position 3"), { metaKey: true });
       expect(screen.getByText("2 samples selected")).toBeInTheDocument();
@@ -632,12 +632,13 @@ describe("RunCurvesPanel", () => {
       expect(saveStep).not.toHaveBeenCalled();
     });
 
-    it("the no-window note opens the setting up of windows", () => {
+    it("with no transition, the ΔTm card opens the naming of transitions", () => {
       withAnalysis({}, 0);
       render(<RunCurvesPanel runId="r1" run={RUN} />);
       expect(screen.queryByTestId("name-peaks")).not.toBeInTheDocument();
-      const note = screen.getByText(/^No transition named on this signal\./);
-      fireEvent.click(within(note).getByRole("button", { name: "Name transitions" }));
+      const card = screen.getByRole("region", { name: "What ΔTm still needs" });
+      expect(within(card).getByText("Name the transition to use for ΔTm.")).toBeInTheDocument();
+      fireEvent.click(within(card).getByRole("button", { name: "Name transitions" }));
       expect(screen.getByTestId("name-peaks")).toBeInTheDocument();
     });
 
@@ -671,8 +672,9 @@ describe("RunCurvesPanel", () => {
       canEdit.value = false;
       withAnalysis({}, 0);
       const none = render(<RunCurvesPanel runId="r1" run={RUN} />);
-      expect(screen.getByText("No transition named on this signal.")).toBeInTheDocument();
+      expect(screen.getByText("Name the transition to use for ΔTm.")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /name transitions/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Name transitions" })).not.toBeInTheDocument();
       expect(naming).toHaveLength(0);
       none.unmount();
       // Nor the quiet Edit beside a window that is already there.
@@ -983,7 +985,7 @@ describe("RunCurvesPanel picking on the plot", () => {
     expect(pickedRows()[0]).toContain("48.1");
     // Picking another peak moves the pick.
     clickTrace("w2", 63);
-    expect(bar("Peak")).toHaveTextContent("peak at 63.4 °C · From instrument · Reviewed");
+    expect(bar("Peak")).toHaveTextContent("peak at 63.4 °C · From instrument · Checked");
     expect(peakWidths()).toEqual({ 48.1: 1.5, 63.4: 4 });
     expect(saveStep).not.toHaveBeenCalled();
   });
@@ -1094,20 +1096,20 @@ describe("RunCurvesPanel picking on the plot", () => {
     );
   });
 
-  it("Exclude opens that form; Mark reviewed saves at once, as in the list", () => {
+  it("Exclude opens that form; Looks right saves at once, as in the list", () => {
     setup();
     clickTrace("w2", 48.4);
     inBar("Peak", "Exclude");
     expect(screen.getByText("Exclude the peak at 48.1 °C on Position 2")).toBeInTheDocument();
     expect(saveStep).not.toHaveBeenCalled();
-    inBar("Peak", "Mark reviewed");
+    inBar("Peak", "Looks right");
     expect(saveStep).toHaveBeenCalledWith(
       { stepId: "p2", body: { expected_version: 1, status: "accepted", value: 48.1 } },
       expect.anything(),
     );
   });
 
-  it("Move, then a click on the same trace, opens Edit temperature with that temperature", () => {
+  it("Move, then a click on the same trace, opens Move with that temperature", () => {
     setup();
     clickTrace("w2", 48.4);
     inBar("Peak", "Move");
@@ -1116,9 +1118,7 @@ describe("RunCurvesPanel picking on the plot", () => {
       "true",
     );
     clickTrace("w2", 52.3046);
-    expect(
-      screen.getByText("Edit the temperature of the peak at 48.1 °C on Position 2"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Move the peak at 48.1 °C on Position 2")).toBeInTheDocument();
     expect(screen.getByLabelText("Value")).toHaveValue(52.3);
     // The pick stays on the peak, and moving is over: the next click fills the form's value.
     expect(bar("Peak")).toHaveTextContent("peak at 48.1 °C");
@@ -1137,11 +1137,11 @@ describe("RunCurvesPanel picking on the plot", () => {
     inBar("Peak", "Move");
     clickTrace("w1", 52.3);
     expect(bar("Spot")).toHaveTextContent("Position 1 · 52.3 °C");
-    expect(screen.queryByText(/^Edit the temperature of the peak/)).toBeNull();
+    expect(screen.queryByText(/^Move the peak/)).toBeNull();
     // Moving was given up: a click back on Position 2 only picks.
     clickTrace("w2", 60);
     expect(bar("Spot")).toHaveTextContent("Position 2 · 60 °C");
-    expect(screen.queryByText(/^Edit the temperature of the peak/)).toBeNull();
+    expect(screen.queryByText(/^Move the peak/)).toBeNull();
   });
 
   it("Escape clears the pick", () => {
@@ -1158,7 +1158,7 @@ describe("RunCurvesPanel picking on the plot", () => {
       "aria-pressed",
       "false",
     );
-    expect(screen.queryByText(/^Edit the temperature of the peak/)).toBeNull();
+    expect(screen.queryByText(/^Move the peak/)).toBeNull();
   });
 
   it("the pick goes when its position is no longer drawn, or the signal changes", () => {
@@ -1211,7 +1211,8 @@ describe("RunCurvesPanel picking on the plot", () => {
 });
 
 describe("thermal workspace", () => {
-  function setupThermal(includeOtherControls = false) {
+  /** ``issues`` adds result cells (e.g. several peaks) for more positions. */
+  function setupThermal(includeOtherControls = false, issues: Record<string, unknown> = {}) {
     const thermalPositions = positions.map((p, i) =>
       i === 8
         ? { ...p, well_type: "positive_control", label: "CoA", batch_id: "control-stock" }
@@ -1237,6 +1238,7 @@ describe("thermal workspace", () => {
             w7: { flags: ["no_step_in_window"] },
           }
         : {}),
+      ...issues,
     });
     const analysis = melting.data as MeltingAnalysis;
     analysis.steps = ["w1", "w2", "w3", "w9"].map((well, i) => ({
@@ -1282,7 +1284,9 @@ describe("thermal workspace", () => {
     expect(document.querySelector('tr[data-row-id="w1"]')).toBeNull();
     expect(document.querySelector('tr[data-row-id="w9"]')).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Hit" })).toBeNull();
-    expect(within(summary).getByRole("button", { name: "2 unreviewed compounds" })).toBeEnabled();
+    // Untouched instrument peaks are not a to-do: only real problems are counted.
+    expect(summary).not.toHaveTextContent(/unreviewed/i);
+    expect(within(summary).getByRole("button", { name: "No peak issues" })).toBeDisabled();
     fireEvent.click(within(summary).getByRole("button", { name: /CoA/ }));
     expect(screen.getByRole("heading", { name: "CoA" })).toBeInTheDocument();
     expect(drawnWells()).toContain("w9");
@@ -1318,10 +1322,10 @@ describe("thermal workspace", () => {
   it("keeps the positive control overlaid during review navigation and accepts only the selected sample", () => {
     setupThermal();
     fireEvent.click(screen.getByRole("button", { name: "Overlay CoA positive control" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next unreviewed" }));
+    fireEvent.click(gridRow("Position 3"));
     expect(screen.getByLabelText("Selected sample")).toHaveTextContent("ABC-0000003");
     expect(drawnWells()).toEqual(expect.arrayContaining(["w3", "w9"]));
-    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks right" }));
     expect(saveStep).toHaveBeenCalledTimes(1);
     expect(saveStep).toHaveBeenCalledWith(
       { stepId: "p-w3", body: { expected_version: 3, status: "accepted", value: 65 } },
@@ -1358,16 +1362,24 @@ describe("thermal workspace", () => {
     expect(saveStep).not.toHaveBeenCalled();
   });
 
-  it("filters unreviewed compounds while preserving the selected evidence", () => {
-    setupThermal();
+  it("filters to peak problems while preserving the selected evidence, with no Unreviewed filter", () => {
+    setupThermal(false, { w5: { flags: ["several_steps_in_window"] } });
+    expect(screen.queryByRole("button", { name: /^Unreviewed/ })).toBeNull();
     fireEvent.click(gridRow("Position 4"));
-    fireEvent.click(screen.getByRole("button", { name: "Unreviewed 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Peak issues 1" }));
     expect(document.querySelector('tr[data-row-id="w4"]')).toBeNull();
     expect(selectedRows()).toEqual([]);
     expect(screen.getByRole("heading", { name: "ABC-0000004" })).toBeInTheDocument();
     expect(drawnWells()).toContain("w4");
-    expect(document.querySelectorAll("tr[data-row-id]")).toHaveLength(2);
+    expect(document.querySelectorAll("tr[data-row-id]")).toHaveLength(1);
     expect(saveStep).not.toHaveBeenCalled();
+  });
+
+  it("an untouched instrument peak reads as nothing in the grid and above the plot", () => {
+    setupThermal();
+    fireEvent.click(gridRow("Position 3"));
+    expect(document.querySelector('tr[data-row-id="w3"]')).not.toHaveTextContent(/Unreviewed/);
+    expect(screen.getByLabelText("Selected sample")).not.toHaveTextContent(/Unreviewed/);
   });
 
   it("keeps an identity above the plot when the last focused row is deselected", () => {
@@ -1379,18 +1391,19 @@ describe("thermal workspace", () => {
     expect(selectedRows()).toEqual(["w2"]);
   });
 
-  it("moves through unreviewed peaks without saving, then accepts only the chosen peak", () => {
-    setupThermal();
+  it("moves through positions with a peak problem without saving, then checks only the chosen peak", () => {
+    setupThermal(false, { w3: { flags: ["several_steps_in_window"] } });
+    fireEvent.click(gridRow("Position 2"));
     expect(screen.getByRole("heading", { name: "ABC-0000002" })).toBeInTheDocument();
     const selected = screen.getByLabelText("Selected sample");
     expect(
       selected.compareDocumentPosition(screen.getByTestId("plot")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Next unreviewed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next to look at" }));
     expect(screen.getByRole("heading", { name: "ABC-0000003" })).toBeInTheDocument();
     expect(saveStep).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Looks right" }));
     expect(saveStep).toHaveBeenCalledWith(
       { stepId: "p-w3", body: { expected_version: 3, status: "accepted", value: 65 } },
       expect.anything(),
@@ -1413,11 +1426,13 @@ describe("thermal workspace", () => {
 
   it("keeps thermal review navigation available to viewers without offering edits", () => {
     canEdit.value = false;
-    setupThermal();
-    expect(screen.getByRole("button", { name: "Next unreviewed" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Mark reviewed" })).toBeNull();
+    setupThermal(false, { w3: { flags: ["several_steps_in_window"] } });
+    fireEvent.click(gridRow("Position 2"));
+    expect(screen.getByRole("button", { name: "Next to look at" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Looks right" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Review actions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Analysis settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Name transitions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit labels" })).toBeNull();
     expect(saveStep).not.toHaveBeenCalled();
   });
 });

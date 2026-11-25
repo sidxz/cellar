@@ -235,7 +235,7 @@ describe("NamePeaksDialog", () => {
     expect(within(existing()).queryByText(/Other/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", {
-        name: "Changing a published transition's range needs a new protocol version",
+        name: "Change a transition's range on the protocol's Setup tab",
       }),
     ).toHaveAttribute("href", "/assays/protocols/p1#setup");
     // 71.3 is in Main; the other range is cut back to Main's limit.

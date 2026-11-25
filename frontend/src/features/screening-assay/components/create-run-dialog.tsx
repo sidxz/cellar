@@ -21,6 +21,7 @@ import {
 import { Textarea } from "@/shared/components/ui/textarea";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -76,6 +77,8 @@ interface CreateRunDialogProps {
    *  per definition so the screener can record run-time variables
    *  (Cell Line, Incubation Time, ATP Concentration, etc.). */
   conditionDefinitions?: ConditionDefinition[];
+  /** Start without a plate: a thermal shift run's instrument file brings its capillaries. */
+  defaultNoPlate?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -88,7 +91,9 @@ export function CreateRunDialog({
   conditionDefinitions,
   open,
   onOpenChange,
+  defaultNoPlate = false,
 }: CreateRunDialogProps) {
+  const router = useRouter();
   const createMutation = useCreateRun();
   const { data: plateTemplates } = usePlateTemplates();
 
@@ -110,7 +115,7 @@ export function CreateRunDialog({
   // the protocol's layouts changed in the background).
   useEffect(() => {
     if (!open) return;
-    const fmt = suggestedFormat(protocolControlLayouts) ?? "96";
+    const fmt = suggestedFormat(protocolControlLayouts) ?? (defaultNoPlate ? NO_PLATE : "96");
     reset({
       runDate: todayISO(),
       plateFormat: fmt,
@@ -120,7 +125,7 @@ export function CreateRunDialog({
       conditionValues: fixedConditionValues(conditionDefinitions ?? []),
       targetIds: [],
     });
-  }, [open, protocolControlLayouts, conditionDefinitions, reset]);
+  }, [open, protocolControlLayouts, conditionDefinitions, defaultNoPlate, reset]);
 
   const plateFormat = watch("plateFormat");
   const plateTemplateId = watch("plateTemplateId");
@@ -164,8 +169,10 @@ export function CreateRunDialog({
         target_ids: values.targetIds,
       },
       {
-        onSuccess: () => {
+        onSuccess: (run) => {
           onOpenChange(false);
+          // Straight on to the run: its import and setup live there.
+          if (run?.id) router.push(`/assays/runs/${run.id}`);
         },
       },
     );

@@ -13,6 +13,7 @@ import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
 import { resolveCategoryColor } from "@/shared/lib/category-colors";
 import { cn } from "@/shared/lib/utils";
+import { selectionLabels } from "../lib/activity-columns";
 import { CLASSIFICATION_THRESHOLD_DEFAULTS } from "../lib/readout-constants";
 import {
   CURVE_TYPE_LABELS,
@@ -92,6 +93,14 @@ export function ReadoutDefinitionViewerDialog({
                 <NormalizationCheckboxGroup value={readoutDef.normalizations ?? []} disabled />
               </div>
             </div>
+            {readoutDef.best_direction && (
+              <div className="mt-3">
+                <Field
+                  label="Replicate value to use"
+                  value={selectionLabels[readoutDef.best_direction]}
+                />
+              </div>
+            )}
             {readoutDef.is_calculated && readoutDef.calculation_formula && (
               <div className="mt-3">
                 <Field
@@ -99,6 +108,11 @@ export function ReadoutDefinitionViewerDialog({
                   value={readoutDef.calculation_formula}
                   monospace
                 />
+                {readoutDef.calculation_scope === "well" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    For each well, with its plate's control averages
+                  </p>
+                )}
               </div>
             )}
             {readoutDef.pick_list_values && readoutDef.pick_list_values.length > 0 && (

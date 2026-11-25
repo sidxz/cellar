@@ -11,6 +11,7 @@ from cellar.domain.workspace_config.protocol_form import (
     ProtocolFormCondition,
     ProtocolFormOntologyDefault,
     ProtocolFormReadout,
+    ProtocolFormTransition,
 )
 from cellar.infrastructure.persistence.sqlalchemy.base_repository import (
     SQLAlchemyRepository,
@@ -73,6 +74,14 @@ class SQLAlchemyProtocolFormRepository(SQLAlchemyRepository[ProtocolForm, Protoc
         ]
 
     @staticmethod
+    def _transitions_to_domain(raw: list | None) -> list[ProtocolFormTransition]:
+        return [ProtocolFormTransition.from_dict(t) for t in raw or []]
+
+    @staticmethod
+    def _transitions_to_json(transitions: list[ProtocolFormTransition]) -> list[dict]:
+        return [t.to_dict() for t in transitions]
+
+    @staticmethod
     def _readouts_to_json(readouts: list[ProtocolFormReadout]) -> list[dict]:
         from dataclasses import asdict
 
@@ -113,6 +122,7 @@ class SQLAlchemyProtocolFormRepository(SQLAlchemyRepository[ProtocolForm, Protoc
             readout_templates=self._readouts_to_domain(model.readout_templates),
             condition_templates=self._conditions_to_domain(model.condition_templates),
             ontology_defaults=self._ontology_defaults_to_domain(model.ontology_defaults),
+            transition_templates=self._transitions_to_domain(model.transition_templates),
             version=model.version,
             created_at=model.created_at,
             updated_at=model.updated_at,
@@ -131,6 +141,7 @@ class SQLAlchemyProtocolFormRepository(SQLAlchemyRepository[ProtocolForm, Protoc
             readout_templates=self._readouts_to_json(aggregate.readout_templates),
             condition_templates=self._conditions_to_json(aggregate.condition_templates),
             ontology_defaults=self._ontology_defaults_to_json(aggregate.ontology_defaults),
+            transition_templates=self._transitions_to_json(aggregate.transition_templates),
             version=aggregate.version,
         )
 
@@ -144,6 +155,7 @@ class SQLAlchemyProtocolFormRepository(SQLAlchemyRepository[ProtocolForm, Protoc
         model.readout_templates = self._readouts_to_json(aggregate.readout_templates)
         model.condition_templates = self._conditions_to_json(aggregate.condition_templates)
         model.ontology_defaults = self._ontology_defaults_to_json(aggregate.ontology_defaults)
+        model.transition_templates = self._transitions_to_json(aggregate.transition_templates)
 
     # ------------------------------------------------------------------
     # Queries

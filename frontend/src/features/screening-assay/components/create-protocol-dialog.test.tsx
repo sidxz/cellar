@@ -223,6 +223,27 @@ vi.mock("@/features/workspace-config/hooks/use-protocol-forms", () => ({
         condition_templates: [{ name: "Cell density", data_type: "numeric", unit: "cells/well" }],
         ontology_defaults: [{ slot_name: "assay_format", terms: [CELL_BASED] }],
       },
+      {
+        id: "f4",
+        workspace_id: "w1",
+        name: "Thermal shift (ΔTm)",
+        category_id: "c-bind",
+        is_default: true,
+        assay_format_from_target: true,
+        version: 1,
+        readout_templates: [],
+        transition_templates: [
+          {
+            window: "Unfolding",
+            channel_key: "ratio",
+            low: 20,
+            high: 95,
+            measures: ["tm", "delta_tm"],
+          },
+        ],
+        condition_templates: [],
+        ontology_defaults: [],
+      },
       ...state.extraForms,
     ],
   }),
@@ -240,6 +261,7 @@ vi.mock("@/features/workspace-config/hooks/use-protocol-categories", () => ({
             name_pattern: "{discriminator} interference",
           },
           { id: "c-sol", label: "Solubility", name_pattern: "{discriminator?} solubility" },
+          { id: "c-bind", label: "Binding", name_pattern: "{target} binding" },
           { id: "c-cy", label: "Cytotoxicity", name_pattern: "{cell_line} cytotoxicity" },
           { id: "c-pk", label: "Pharmacokinetics", name_pattern: "{organism?} pharmacokinetics" },
           {
@@ -268,6 +290,7 @@ vi.mock("./protocol-category-input", () => ({
         "Cytotoxicity",
         "Pharmacokinetics",
         "Parasite growth inhibition",
+        "Binding",
       ].map((c) => (
         <option key={c} value={c}>
           {c}
@@ -291,6 +314,12 @@ vi.mock("./vocabulary-autocomplete", () => ({
   ),
 }));
 vi.mock("./target-multi-select", () => ({ TargetMultiSelect: () => null }));
+vi.mock("../hooks/use-instrument-import", () => ({
+  useInstrumentSignals: () => [
+    { key: "ratio", label: "Ratio 350/330" },
+    { key: "f330", label: "330 nm" },
+  ],
+}));
 
 const pickCategory = (label: string) =>
   fireEvent.change(screen.getByRole("combobox", { name: "Category" }), {
@@ -1185,5 +1214,58 @@ describe("CreateProtocolDialog opened from a link", () => {
     const payload = await submit();
     expect(payload.protocol_type).toBe("whole_cell");
     expect(payload.target_ids).toEqual([]);
+  });
+
+  describe("thermal shift", () => {
+    it("starts from the form's Unfolding transition, with no readout rows", () => {
+      render(<CreateProtocolDialog open onOpenChange={() => {}} />);
+      pickCategory("Binding");
+      expect(screen.getByRole("textbox", { name: "Transition name" })).toHaveValue("Unfolding");
+      expect(screen.getByRole("combobox", { name: "Signal" })).toHaveTextContent("Ratio 350/330");
+      expect(screen.getByRole("spinbutton", { name: "Minimum temperature (°C)" })).toHaveValue(20);
+      expect(screen.getByRole("spinbutton", { name: "Maximum temperature (°C)" })).toHaveValue(95);
+      expect(screen.getByRole("checkbox", { name: "Tm" })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "ΔTm" })).toBeChecked();
+      expect(screen.getByText(/keep the full ramp/)).toHaveTextContent(/where your target melts/);
+      expect(screen.queryByPlaceholderText("e.g., % Inhibition")).not.toBeInTheDocument();
+    });
+
+    it("sends the transition and no readouts", async () => {
+      state.preview = complete;
+      render(<CreateProtocolDialog open onOpenChange={() => {}} />);
+      pickCategory("Binding");
+      fireEvent.change(screen.getByRole("spinbutton", { name: "Minimum temperature (°C)" }), {
+        target: { value: "54" },
+      });
+      const payload = await submit();
+      expect(payload.readout_definitions).toEqual([]);
+      expect(payload.transitions).toEqual([
+        {
+          window: "Unfolding",
+          channel_key: "ratio",
+          low: 54,
+          high: 95,
+          measures: ["tm", "delta_tm"],
+        },
+      ]);
+    });
+
+    it("removes the transition when it reports neither Tm nor ΔTm, and then cannot create", () => {
+      state.preview = complete;
+      render(<CreateProtocolDialog open onOpenChange={() => {}} />);
+      pickCategory("Binding");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Tm" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "ΔTm" }));
+      expect(screen.queryByRole("textbox", { name: "Transition name" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Create Protocol" })).toBeDisabled();
+    });
+
+    it("adds a transition to any protocol", () => {
+      render(<CreateProtocolDialog open onOpenChange={() => {}} />);
+      pickCategory("Growth inhibition");
+      fireEvent.click(screen.getByRole("button", { name: "Add transition" }));
+      expect(screen.getByRole("textbox", { name: "Transition name" })).toHaveValue("Unfolding");
+      expect(screen.getByDisplayValue("MIC")).toBeInTheDocument();
+    });
   });
 });

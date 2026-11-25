@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 import os
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -182,3 +183,16 @@ def test_real_files_when_sample_dir_set():
         )
     assert (42, 24, False, True) in seen  # labelled run: 1,223 points on every curve
     assert any(s[:3] == (41, 21, True) for s in seen)  # run with blank labels
+
+
+def test_declares_its_four_signals_in_display_order():
+    assert [(s.key, s.label) for s in PrometheusRawXlsxReader.signals] == [
+        ("ratio", "Ratio 350/330"),
+        ("f330", "330 nm"),
+        ("f350", "350 nm"),
+        ("scattering", "Scattering"),
+    ]
+
+
+def test_the_run_was_recorded_on_its_first_capillarys_start_day():
+    assert READER.read(build_raw_workbook(), "run.xlsx").recorded_on == date(2026, 1, 5)
