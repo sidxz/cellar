@@ -9,13 +9,14 @@ import {
   interceptLabel,
 } from "../lib/intercept-label";
 import type { InterceptSpec } from "../types";
+import { ReportedEndpointBadge } from "./reported-endpoint-badge";
 import {
   RunCompoundCell,
   RunResponseCell,
   RunResultsMaximizeHeader,
   RunStructureCell,
 } from "./run-dr-results-cells";
-import type { CompoundCurveRow } from "./run-dr-results-transforms";
+import { type CompoundCurveRow, reportedDisplay } from "./run-dr-results-transforms";
 import { displayDoseUnit, doseUnitScale } from "./run-dr-results-view";
 
 export const RUN_DIAGNOSTIC_COLUMNS = ["r_squared", "hill_slope", "num_points"];
@@ -125,6 +126,7 @@ export function buildColumnDefs(
       initialWidth: 100,
       minWidth: 96,
       initialHide: !options.diagnostics,
+      valueFormatter: (p) => (p.value != null ? String(p.value) : "—"),
       type: "numericColumn",
       filter: false,
       cellStyle: { display: "flex", alignItems: "center", justifyContent: "flex-end" },
@@ -178,8 +180,9 @@ function InterceptCell({
     numeric && reported != null
       ? `${display.kind === "qualifier" ? `${display.reported.qualifier} ` : ""}${Number((reported * scale).toPrecision(4))}`
       : display.text;
-  const note =
-    display.kind === "qualifier"
+  const note = data.reported
+    ? null
+    : display.kind === "qualifier"
       ? display.reported.qualifier === "<"
         ? "Below tested range"
         : "Above tested range"
@@ -212,6 +215,7 @@ function InterceptCell({
         ) : null}
       </span>
       {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      {data.reported && <ReportedEndpointBadge />}
     </div>
   );
 }
@@ -259,8 +263,10 @@ function buildInterceptColumns(
         cellStyle: { display: "flex", alignItems: "center", justifyContent: "flex-end" },
         cellRenderer: (params: ICellRendererParams<CompoundCurveRow>) => {
           if (!params.data) return null;
+          const { reported } = params.data;
           return (
             <span className="tabular-nums">
+              {reported && reported.qualifier !== "=" ? `${reported.qualifier} ` : ""}
               {Number(
                 (
                   params.data.fitted_value *
@@ -268,6 +274,7 @@ function buildInterceptColumns(
                 ).toPrecision(4),
               )}
               {!options.unit && ` ${displayDoseUnit(params.data.fitted_unit)}`}
+              {reported && <ReportedEndpointBadge className="ml-1.5" />}
             </span>
           );
         },
@@ -295,16 +302,7 @@ function buildInterceptColumns(
       // on `fitted_value` for inactive curves.
       valueGetter: (params) => {
         if (!params.data) return null;
-        const iv = findInterceptValue(params.data.intercept_values, spec);
-        const value = iv?.value ?? (idx === 0 ? params.data.fitted_value : null);
-        const display = formatInterceptDisplay({
-          value,
-          at_bound: iv?.at_bound,
-          qualifier: iv?.qualifier,
-          primary: idx === 0,
-          curve_class: params.data.curve_class,
-          ...doseRange(params.data.data_points),
-        });
+        const display = interceptDisplay(params.data, spec, idx === 0);
         return display.sortValue == null
           ? null
           : display.sortValue *
@@ -312,16 +310,10 @@ function buildInterceptColumns(
       },
       cellRenderer: (params: ICellRendererParams<CompoundCurveRow>) => {
         if (!params.data) return null;
-        const iv = findInterceptValue(params.data.intercept_values, spec);
-        const value = iv?.value ?? (idx === 0 ? params.data.fitted_value : null);
-        const display = formatInterceptDisplay({
-          value,
-          at_bound: iv?.at_bound,
-          qualifier: iv?.qualifier,
-          primary: idx === 0,
-          curve_class: params.data.curve_class,
-          ...doseRange(params.data.data_points),
-        });
+        if (params.data.reported && idx > 0) {
+          return <span className="text-muted-foreground">—</span>;
+        }
+        const display = interceptDisplay(params.data, spec, idx === 0);
         return (
           <InterceptCell
             display={display}
@@ -332,5 +324,27 @@ function buildInterceptColumns(
         );
       },
     };
+  });
+}
+
+/** The cell a row reports for one intercept. A reported endpoint fills the primary only. */
+function interceptDisplay(
+  row: CompoundCurveRow,
+  spec: InterceptSpec,
+  primary: boolean,
+): InterceptDisplay {
+  if (row.reported) {
+    return primary
+      ? reportedDisplay(row)
+      : formatInterceptDisplay({ value: null, at_bound: null, curve_class: null, max_dose: null });
+  }
+  const iv = findInterceptValue(row.intercept_values, spec);
+  return formatInterceptDisplay({
+    value: iv?.value ?? (primary ? row.fitted_value : null),
+    at_bound: iv?.at_bound,
+    qualifier: iv?.qualifier,
+    primary,
+    curve_class: row.curve_class,
+    ...doseRange(row.data_points),
   });
 }
