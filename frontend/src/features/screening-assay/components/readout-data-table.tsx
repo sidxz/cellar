@@ -33,6 +33,7 @@ import {
   hasRawLayer,
   pivotReadoutData,
   reportedEndpoint,
+  reportedSortValue,
   valueKey,
 } from "../lib/readout-data-pivot";
 import {
@@ -278,9 +279,11 @@ export function ReadoutDataTable({
                 const curve = p.data?.curves.get(rd.id);
                 if (!curve) {
                   // A reported endpoint stands for the readout's primary intercept only.
-                  return isPrimary && p.data
-                    ? (reportedEndpoint(p.data, rd.id)?.value_numeric ?? null)
-                    : null;
+                  const reported =
+                    isPrimary && p.data
+                      ? reportedEndpoint(p.data, rd.id, curveLookup.get(rd.id))
+                      : null;
+                  return reported ? reportedSortValue(reported) : null;
                 }
                 const iv = findInterceptValue(narrowInterceptValues(curve.intercept_values), spec);
                 const value = iv?.value ?? (isPrimary ? curve.fitted_value : null);
@@ -297,7 +300,9 @@ export function ReadoutDataTable({
                 const curve = params.data?.curves.get(rd.id);
                 if (!curve) {
                   const reported =
-                    isPrimary && params.data ? reportedEndpoint(params.data, rd.id) : null;
+                    isPrimary && params.data
+                      ? reportedEndpoint(params.data, rd.id, curveLookup.get(rd.id))
+                      : null;
                   if (reported) return <ReportedValue row={reported} />;
                   return <span className="text-muted-foreground">{"—"}</span>;
                 }
@@ -366,11 +371,18 @@ export function ReadoutDataTable({
           headerClass: "ag-right-aligned-header",
           valueGetter: (p) =>
             p.data?.curves.get(rd.id)?.fitted_value ??
-            (p.data ? (reportedEndpoint(p.data, rd.id)?.value_numeric ?? null) : null),
+            (() => {
+              const reported = p.data
+                ? reportedEndpoint(p.data, rd.id, curveLookup.get(rd.id))
+                : null;
+              return reported ? reportedSortValue(reported) : null;
+            })(),
           cellRenderer: (params: { data: PivotRow | undefined }) => {
             const curve = params.data?.curves.get(rd.id);
             if (!curve) {
-              const reported = params.data ? reportedEndpoint(params.data, rd.id) : null;
+              const reported = params.data
+                ? reportedEndpoint(params.data, rd.id, curveLookup.get(rd.id))
+                : null;
               if (reported) return <ReportedValue row={reported} />;
               return <span className="text-muted-foreground">{"\u2014"}</span>;
             }
@@ -536,6 +548,7 @@ export function ReadoutDataTable({
     setExpanded,
     buttonRef,
     plateMap?.dose_unit,
+    curveLookup,
   ]);
 
   return (

@@ -331,16 +331,38 @@ def _endpoint_stmt(ws: uuid.UUID, pid: uuid.UUID, scope: AggregateScope) -> Sele
     return _scoped(stmt, ws, pid, scope, batch=_rd.batch_id, run=_rd.run_id)
 
 
-def _group_key(row: DRAggRow) -> tuple[Any, ...]:
+def _group_key(row: DRAggRow, *, batch: bool = True) -> tuple[Any, ...]:
     conditions = json.dumps(row.conditions, sort_keys=True) if row.conditions is not None else None
-    return (row.molecule_id, row.readout_definition_id, row.batch_id, row.run_id, conditions)
+    return (
+        row.molecule_id,
+        row.readout_definition_id,
+        row.batch_id if batch else None,
+        row.run_id,
+        conditions,
+    )
 
 
 def _with_endpoints(curves: list[DRAggRow], endpoints: list[DRAggRow]) -> list[DRAggRow]:
     """The curve groups, plus each endpoint group no curve answers: fitted curves win,
-    reported endpoints fill in where a group has none (rule D1, as campaigns read it)."""
-    fitted = {_group_key(r) for r in curves}
-    return [*curves, *(r for r in endpoints if _group_key(r) not in fitted)]
+    reported endpoints fill in where a group has none (rule D1, as campaigns read it).
+
+    A batch is only part of the answer when both sides name one: a summary value with
+    no batch is answered by the compound's curve on any batch, and a curve with no
+    batch answers every batch's summary value.
+    """
+    exact = {_group_key(r) for r in curves}
+    any_batch = {_group_key(r, batch=False) for r in curves}
+    unbatched = {_group_key(r, batch=False) for r in curves if r.batch_id is None}
+
+    def answered(e: DRAggRow) -> bool:
+        loose = _group_key(e, batch=False)
+        return (
+            _group_key(e) in exact
+            or loose in unbatched
+            or (e.batch_id is None and loose in any_batch)
+        )
+
+    return [*curves, *(e for e in endpoints if not answered(e))]
 
 
 async def _dr_rows(

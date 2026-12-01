@@ -140,12 +140,14 @@ export function buildCompoundRows(curves: DoseResponseCurve[]): FittedCurveRow[]
  *
  *  The curve wins whenever the compound has one (rule D1, as campaigns and search read
  *  it). A reported endpoint is a well-less, non-outlier value on the dose-response readout
- *  itself. One row per compound, like the curves: when several batches report, the
- *  lowest value stands for it. */
+ *  itself. One row per compound, like the curves: when several batches report, the most
+ *  potent stands for it, ranked as curves are ("<" bounds, then exact values, then ">"
+ *  bounds; the lowest within each). Its unit is the readout's, else `doseUnit`. */
 export function buildReportedRows(
   readouts: ReadoutData[] | undefined,
   curves: DoseResponseCurve[],
   readout: Pick<ReadoutDefinition, "id" | "unit" | "dose_response_config"> | undefined,
+  doseUnit = "",
 ): ReportedEndpointRow[] {
   if (!readouts || !readout) return [];
   const fitted = new Set(curves.map((c) => c.molecule_id));
@@ -161,7 +163,11 @@ export function buildReportedRows(
   );
   const rows: ReportedEndpointRow[] = [];
   for (const [moleculeId, group] of groupBy(endpoints, (r) => r.molecule_id as string)) {
-    const best = group.reduce((a, b) => ((b.value_numeric ?? 0) < (a.value_numeric ?? 0) ? b : a));
+    const rank = (r: ReadoutData) =>
+      ({ "<": 0, "=": 1, ">": 2 })[endpointQualifier(r.value_qualifier)];
+    const best = group.reduce((a, b) =>
+      (rank(b) - rank(a) || (b.value_numeric ?? 0) - (a.value_numeric ?? 0)) < 0 ? b : a,
+    );
     rows.push({
       reported: {
         qualifier: endpointQualifier(best.value_qualifier),
@@ -175,7 +181,7 @@ export function buildReportedRows(
       batch_number: best.batch_number ?? null,
       curve_type: readout.dose_response_config?.curve_type ?? "",
       fitted_value: best.value_numeric as number,
-      fitted_unit: readout.unit ?? "",
+      fitted_unit: readout.unit || doseUnit,
       curve_class: null,
       data_points: null,
       intercept_values: null,

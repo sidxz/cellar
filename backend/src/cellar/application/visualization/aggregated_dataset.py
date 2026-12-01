@@ -315,7 +315,8 @@ def plan_aggregated(
     """Sizes of the dataset from the aggregation alone, so an oversized selection is
     refused before curves, compounds and the build are loaded.
 
-    Rows are exact: every curve of the runs has its aggregation row. Columns are a
+    Rows are exact: every curve of the runs has its aggregation row, and so does every
+    reported endpoint (a summary value no curve answers). Columns are a
     floor — identity and condition columns, each value column with its p column and
     its count siblings (n; n tested / inactive / used) — the build adds the optional
     siblings (qualifiers, SD, fit parameters…) and descriptors, and is checked again.
@@ -418,8 +419,8 @@ def build_aggregated_dataset(
             cells[f"{vk}:best"][i] = finite(best_of_range(r.low, r.best, direction))
             cells[f"{vk}:n_censored"][i] = r.gt_count + r.lt_count
             continue
-        if isinstance(r, DRAggRow) and level == "runs":
-            continue  # the run's own curve carries its values
+        if isinstance(r, DRAggRow) and level == "runs" and not r.reported:
+            continue  # the run's own curve carries its values; a reported endpoint has none
         vk = f"dr:{rd.id}{suffixes.get(cs, '')}"
         spec = specs.get(vk) or specs.setdefault(
             vk, _ValueColumn(rd, None, cs, canonical_unit(rd.dose_unit))

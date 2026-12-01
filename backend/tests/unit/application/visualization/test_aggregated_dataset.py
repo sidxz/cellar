@@ -384,6 +384,25 @@ def test_runs_level_reads_the_runs_fit():
     assert ds.level == "runs"
 
 
+def test_runs_level_shows_a_reported_endpoint_that_has_no_curve():
+    run = _run()
+    mol = uuid.uuid4()
+    reported = _dr(
+        mol,
+        run_id=run.id,
+        best=48.0,
+        geo_mean=48.0,
+        n_tested=1,
+        n_inactive=0,
+        n_used=1,
+        reported=True,
+    )
+    fitted = _dr(uuid.uuid4(), run_id=run.id)  # a curve's group: its CurveRow carries it
+    ds = _build("runs", dr=[reported, fitted], runs=[run], molecules={mol: _mol()})
+    assert ds.values[DRK][ds.row_ids.index(f"{run.id}:{mol}:-")] == 48.0
+    assert ds.values[DRK].count(None) == 1
+
+
 def test_runs_level_inactive_curve_reads_above_its_top_dose():
     run = _run()
     ds = _build(

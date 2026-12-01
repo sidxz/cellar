@@ -362,17 +362,41 @@ describe("buildReportedRows", () => {
     expect(rows.map((r) => r.molecule_id)).toEqual(["KEPT"]);
   });
 
-  it("keeps one row per compound, the lowest batch value, and reads >= as a bound", () => {
+  it("keeps one row per compound, the lowest exact batch value, and reads >= as a bound", () => {
     const [row] = buildReportedRows(
       [
         endpoint("CC-1", { batch_id: "b1", value_numeric: 30 }),
-        endpoint("CC-1", { batch_id: "b2", value_numeric: 12, value_qualifier: ">=" }),
+        endpoint("CC-1", { batch_id: "b2", value_numeric: 12 }),
       ],
       [],
       CC50,
     );
     expect(row.fitted_value).toBe(12);
-    expect(reportedDisplay(row).reported).toEqual({ value: 12, qualifier: ">" });
+    const [bound] = buildReportedRows(
+      [endpoint("CC-2", { value_numeric: 12, value_qualifier: ">=" })],
+      [],
+      CC50,
+    );
+    expect(reportedDisplay(bound).reported).toEqual({ value: 12, qualifier: ">" });
+  });
+
+  it("picks a compound's batch as curves are picked: below-range bound, exact, then above", () => {
+    const pick = (...rows: ReadoutData[]) => buildReportedRows(rows, [], CC50)[0];
+    const exact60 = endpoint("CC-1", { batch_id: "b1", value_numeric: 60 });
+    const above50 = endpoint("CC-1", { batch_id: "b2", value_numeric: 50, value_qualifier: ">" });
+    const below5 = endpoint("CC-1", { batch_id: "b3", value_numeric: 5, value_qualifier: "<" });
+    expect(pick(above50, exact60).fitted_value).toBe(60);
+    expect(pick(exact60, above50, below5).reported.qualifier).toBe("<");
+  });
+
+  it("takes the protocol's dose unit when the readout states none", () => {
+    const [row] = buildReportedRows(
+      [endpoint("CC-1")],
+      [],
+      { ...CC50, unit: null } as typeof CC50,
+      "uM",
+    );
+    expect(row.fitted_unit).toBe("uM");
   });
 
   it("is tested by a run's primary hit rule, qualifier and all, but never by a keyed one", () => {

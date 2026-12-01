@@ -167,8 +167,11 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
   // Build rows from curves (already enriched with reg#, smiles, synonyms), then the
   // compounds with only a reported endpoint.
   const allRows = useMemo<CompoundCurveRow[]>(
-    () => [...buildCompoundRows(curves), ...buildReportedRows(readouts, curves, drDef)],
-    [curves, readouts, drDef],
+    () => [
+      ...buildCompoundRows(curves),
+      ...buildReportedRows(readouts, curves, drDef, protocol?.dose_unit),
+    ],
+    [curves, readouts, drDef, protocol?.dose_unit],
   );
   const commonUnit = useMemo(() => {
     const units = new Set(allRows.map((row) => normalizeDoseUnit(row.fitted_unit)));

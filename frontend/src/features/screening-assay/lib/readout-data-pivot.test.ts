@@ -5,6 +5,7 @@ import {
   hasRawLayer,
   pivotReadoutData,
   reportedEndpoint,
+  reportedSortValue,
   valueKey,
 } from "./readout-data-pivot";
 
@@ -308,6 +309,29 @@ describe("reportedEndpoint", () => {
   it("gives way to the compound's fitted curve", () => {
     const [row] = pivotReadoutData([summary()], lookup([makeCurve()]));
     expect(reportedEndpoint(row, "dr-def")).toBeNull();
+  });
+
+  it("lets a curve on any batch answer a value with no batch, and a batchless curve answer all", () => {
+    const onB1 = lookup([makeCurve({ batch_id: "batch-1" })]);
+    const [batchless] = pivotReadoutData([summary({ batch_id: null })], onB1);
+    expect(reportedEndpoint(batchless, "dr-def", onB1.get("dr-def"))).toBeNull();
+
+    const [otherBatch] = pivotReadoutData([summary({ batch_id: "batch-2" })], onB1);
+    expect(reportedEndpoint(otherBatch, "dr-def", onB1.get("dr-def"))?.value_numeric).toBe(48);
+
+    const unbatched = lookup([makeCurve({ batch_id: undefined })]);
+    const [batched] = pivotReadoutData([summary({ batch_id: "batch-2" })], unbatched);
+    expect(reportedEndpoint(batched, "dr-def", unbatched.get("dr-def"))).toBeNull();
+  });
+
+  it("sorts a bound outside every exact value", () => {
+    expect(reportedSortValue(summary({ value_qualifier: "<", value_numeric: 0.1 }))).toBe(
+      Number.NEGATIVE_INFINITY,
+    );
+    expect(reportedSortValue(summary({ value_qualifier: ">=", value_numeric: 100 }))).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+    expect(reportedSortValue(summary())).toBe(48);
   });
 
   it("never reads a per-well value or an outlier as an endpoint", () => {

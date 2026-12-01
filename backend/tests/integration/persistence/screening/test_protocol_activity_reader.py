@@ -715,3 +715,23 @@ async def test_workbench_counts_a_censored_reported_endpoint_with_its_bound(
     assert (endpoint.n_tested, endpoint.n_used, endpoint.best) == (3, 2, 9.0)
     assert (endpoint.n_censored, endpoint.censored_bound) == (1, 50.0)
     assert rows[fitted].reported is False
+
+
+async def test_a_batchless_reported_endpoint_gives_way_to_a_curve_on_any_batch(
+    uow, session_factory, workspace_id
+):
+    ws = workspace_id
+    async with uow:
+        s = uow.session
+        mol = await seed.molecule(s, ws, await seed.org(s, ws), "m1")
+        b1 = await seed.batch(s, ws, mol, "B1")
+        p = await seed.protocol(s, ws)
+        rd = await seed.readout_def(s, p, name="CC50", data_type="dose_response", unit="uM")
+        run = await seed.run(s, ws, p, date(2026, 11, 24), status="completed")
+        await seed.curve(s, ws, p, run, mol, rd, fitted_value=2.0, batch_id=b1)
+        await seed.readout(s, ws, run, rd, mol, 99.0, wellless=True)
+        await uow.commit()
+
+    agg = await _aggregates(session_factory, ws, p, statuses=VALID_STATUSES, grain="batch")
+
+    assert [(r.batch_id, r.best, r.reported) for r in agg.dr_agg_rows] == [(b1, 2.0, False)]
