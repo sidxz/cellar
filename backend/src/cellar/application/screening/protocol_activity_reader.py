@@ -129,6 +129,9 @@ class DRAggRow:
     n_censored: int = 0
     censored_bound: float | None = None  # the largest such top dose
     censored_below: float | None = None  # the smallest such lowest dose
+    # Read from reported endpoints (well-less values on the readout, a summary import)
+    # because no curve answers this group (rule D1); their bounds are the values given.
+    reported: bool = False
 
 
 @dataclass(frozen=True)

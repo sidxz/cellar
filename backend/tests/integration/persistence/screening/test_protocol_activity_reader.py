@@ -657,3 +657,61 @@ async def test_activity_shows_a_compound_active_at_every_dose_with_that_curve_as
     )
     assert readouts[flat].curve_params.intercept_values[0].qualifier == "<"
     assert (readouts[both].curve_class, readouts[both].best) == ("active_all_doses", 0.5)
+
+
+# --- Reported endpoints on a dose-response readout (rule D1) ---------------------------
+
+
+async def _endpoint_world(uow, ws: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]:
+    """CC50 readout: "reported" has only summary values (9, 21 and a ">50", one run each);
+    "fitted" has a curve (2.0) and a summary value (99) in the last run, which the curve
+    must win over.
+    Returns (protocol, readout, reported molecule, fitted molecule)."""
+    async with uow:
+        s = uow.session
+        org = await seed.org(s, ws)
+        reported = await seed.molecule(s, ws, org, "reported")
+        fitted = await seed.molecule(s, ws, org, "fitted")
+        p = await seed.protocol(s, ws)
+        rd = await seed.readout_def(s, p, name="CC50", data_type="dose_response", unit="uM")
+        # One reported value per run (summary imports upsert per run, compound and batch).
+        for day, (value, q) in enumerate(((9.0, "="), (21.0, None), (50.0, ">")), start=21):
+            run = await seed.run(s, ws, p, date(2026, 11, day), status="completed")
+            await seed.readout(s, ws, run, rd, reported, value, qualifier=q, wellless=True)
+        await seed.curve(s, ws, p, run, fitted, rd, fitted_value=2.0)
+        await seed.readout(s, ws, run, rd, fitted, 99.0, wellless=True)
+        await uow.commit()
+    return p, rd, reported, fitted
+
+
+async def test_activity_fills_a_curveless_compound_from_its_reported_endpoints(
+    uow, session_factory, workspace_id
+):
+    p, _, reported, fitted = await _endpoint_world(uow, workspace_id)
+
+    result = await GetProtocolActivitySummary(SQLAlchemyProtocolActivityReader(session_factory))(
+        GetProtocolActivityQuery(workspace_id=workspace_id, protocol_id=p),
+        auth=FakeAuth(role="viewer", workspace_id=workspace_id),
+    )
+
+    by_mol = {i.molecule_id: i.readouts["CC50"] for i in result.unwrap().items}
+    endpoint = by_mol[reported]
+    assert (endpoint.best, endpoint.reported, endpoint.curve_params) == (9.0, True, None)
+    assert endpoint.mean == pytest.approx((9.0 * 21.0) ** 0.5, abs=1e-6)
+    assert (by_mol[fitted].best, by_mol[fitted].reported) == (2.0, False)
+
+
+async def test_workbench_counts_a_censored_reported_endpoint_with_its_bound(
+    uow, session_factory, workspace_id
+):
+    p, rd, reported, fitted = await _endpoint_world(uow, workspace_id)
+
+    agg = await _aggregates(session_factory, workspace_id, p, statuses=VALID_STATUSES)
+
+    rows = {r.molecule_id: r for r in agg.dr_agg_rows}
+    assert set(rows) == {reported, fitted}
+    endpoint = rows[reported]
+    assert (endpoint.readout_definition_id, endpoint.reported) == (rd, True)
+    assert (endpoint.n_tested, endpoint.n_used, endpoint.best) == (3, 2, 9.0)
+    assert (endpoint.n_censored, endpoint.censored_bound) == (1, 50.0)
+    assert rows[fitted].reported is False

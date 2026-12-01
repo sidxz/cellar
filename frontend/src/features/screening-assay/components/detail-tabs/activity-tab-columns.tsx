@@ -21,6 +21,7 @@ import type {
 import { CurveClassBadge } from "../curve-class-badge";
 import { DoseResponseSparkline } from "../dose-response-sparkline";
 import { structureColumn } from "../grid-columns";
+import { ReportedEndpointBadge } from "../reported-endpoint-badge";
 import type { HitStatus } from "./use-activity-tab";
 
 export type Statistic = "best" | "mean";
@@ -200,6 +201,9 @@ function interceptColumn(
     // Same rule as the cell, so sorting and display agree.
     valueGetter: (p) => display(p.data).sortValue,
     cellRenderer: (p: ICellRendererParams<CompoundActivity>) => {
+      // A reported endpoint stands for the primary intercept only.
+      const reported = !!p.data?.readouts?.[c.readout]?.reported;
+      if (reported && !c.primary) return <span className="text-muted-foreground">—</span>;
       const d = display(p.data);
       if (d.warning) {
         return (
@@ -218,6 +222,7 @@ function interceptColumn(
           title={d.tooltip || undefined}
         >
           {d.text}
+          {reported && <ReportedEndpointBadge className="ml-1.5" />}
         </span>
       );
     },

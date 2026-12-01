@@ -41,6 +41,7 @@ import type {
   ReadoutDataResponse,
   ReadoutDefInfoResponse,
   ReadoutDefinitionResponse,
+  ReadoutValueResponse,
   RefitDoseResponseCurveRequest,
   RelabelPositionsResponse,
   RunCountsResponse as RunCountsResponseModel,
@@ -760,7 +761,8 @@ export interface CurveParams {
   intercept_values?: InterceptValue[];
 }
 
-export interface ReadoutValue {
+/** ``reported``: a dose-response value read from reported endpoints, no curve behind it. */
+export interface ReadoutValue extends Pick<ReadoutValueResponse, "reported"> {
   best: number | null;
   mean: number | null;
   curve_class?: CurveClass | null;

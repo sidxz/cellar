@@ -91,6 +91,8 @@ class ReadoutValueResponse(BaseModel):
     data_points: list[dict[str, float]] | None = None
     n: int | None = None
     sd: float | None = None
+    # A dose-response value from reported endpoints (a summary import), no fitted curve.
+    reported: bool = False
 
 
 class ReadoutDefInfoResponse(BaseModel):
@@ -282,6 +284,7 @@ async def get_protocol_activity_summary(
                             else None
                         ),
                         data_points=rv.data_points,
+                        reported=rv.reported,
                         n=rv.n,
                         sd=rv.sd,
                     )
