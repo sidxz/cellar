@@ -230,10 +230,41 @@ def _activity_where_clause(
         msg = f"Unknown activity where source: {source!r}"
         raise ValueError(msg)
 
-    base_filters.append(not_in_rejected_run(run_id_col, workspace_id))
+    clause = _matching(
+        molecule_col,
+        run_id_col,
+        base_filters,
+        data_col,
+        qualifier_col,
+        cond,
+        protocol_id,
+        workspace_id,
+        run_scope,
+    )
+    if source == "dr_curve" and cond.get("intercept_key") is None:
+        return sa.or_(
+            clause, _reported_endpoint_clause(cond, protocol_id, workspace_id, run_scope)
+        )
+    return clause
+
+
+def _matching(
+    molecule_col: Any,
+    run_id_col: Any,
+    base_filters: list[ColumnElement[bool]],
+    data_col: Any,
+    qualifier_col: Any,
+    cond: dict[str, Any],
+    protocol_id: Any,
+    workspace_id: uuid.UUID,
+    run_scope: Any,
+) -> ColumnElement[bool]:
+    """Molecules with a row in scope that meets ``cond`` (and, for an "all" run scope,
+    none that misses it)."""
+    filters = [*base_filters, not_in_rejected_run(run_id_col, workspace_id)]
     scope_filter = _run_scope_filter(run_scope, workspace_id, protocol_id, run_id_col)
     if scope_filter is not None:
-        base_filters.append(scope_filter)
+        filters.append(scope_filter)
 
     # coalesce: an ND value (missing intercept, no dose to quote) satisfies no
     # cutoff — and in "all" mode it is a counterexample, not a skipped row.
@@ -244,13 +275,63 @@ def _activity_where_clause(
     # "all" semantics: molecule has at least one satisfying row AND no
     # non-satisfying row in scope. Implemented as IN(positive) AND NOT IN(negative).
     if isinstance(run_scope, dict) and run_scope.get("mode") == "all":
-        positive = MoleculeModel.id.in_(sa.select(molecule_col).where(*base_filters, value_filter))
+        positive = MoleculeModel.id.in_(sa.select(molecule_col).where(*filters, value_filter))
         no_violation = ~MoleculeModel.id.in_(
-            sa.select(molecule_col).where(*base_filters, ~value_filter)
+            sa.select(molecule_col).where(*filters, ~value_filter)
         )
         return sa.and_(positive, no_violation)
 
-    return MoleculeModel.id.in_(sa.select(molecule_col).where(*base_filters, value_filter))
+    return MoleculeModel.id.in_(sa.select(molecule_col).where(*filters, value_filter))
+
+
+def _reported_endpoint_clause(
+    cond: dict[str, Any], protocol_id: Any, workspace_id: uuid.UUID, run_scope: Any
+) -> ColumnElement[bool]:
+    """A dose-response condition on the primary intercept, met by reported endpoints.
+
+    A molecule with no curve on the readout in scope is read from its reported
+    endpoints (well-less raw values on the readout, a summary import), as the search
+    cell shows it: rule D1, curves win. Their bounds stay bounds (">50" is no hit for
+    "< 60").
+    """
+    # ponytail: an endpoint is compared in its readout's unit, a curve in the protocol's
+    # dose unit; they agree for every summary import seen (µM). Convert if they ever don't.
+    rd_id = cond["readout_definition_id"]
+    drc = DoseResponseCurveModel
+    curve_filters = [
+        drc.workspace_id == workspace_id,
+        drc.readout_definition_id == rd_id,
+        drc.molecule_id.is_not(None),
+        not_in_rejected_run(drc.run_id, workspace_id),
+    ]
+    curve_scope = _run_scope_filter(run_scope, workspace_id, protocol_id, drc.run_id)
+    if curve_scope is not None:
+        curve_filters.append(curve_scope)
+    fitted = MoleculeModel.id.in_(sa.select(drc.molecule_id).where(*curve_filters))
+
+    rd = ReadoutDataModel
+    endpoint_filters: list[ColumnElement[bool]] = [
+        rd.workspace_id == workspace_id,
+        rd.readout_definition_id == rd_id,
+        rd.molecule_id.is_not(None),
+        rd.well_id.is_(None),
+        rd.is_computed == False,  # noqa: E712
+        rd.is_outlier == False,  # noqa: E712
+        rd.normalization_applied.is_(None),
+        rd.value_numeric.is_not(None),
+    ]
+    reported = _matching(
+        rd.molecule_id,
+        rd.run_id,
+        endpoint_filters,
+        rd.value_numeric,
+        rd.value_qualifier,
+        cond,
+        protocol_id,
+        workspace_id,
+        run_scope,
+    )
+    return sa.and_(~fitted, reported)
 
 
 def _curve_intercept(ik: Any) -> CurveIntercept:
