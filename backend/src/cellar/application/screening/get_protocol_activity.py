@@ -21,6 +21,7 @@ from cellar.application.auth import AuthContext
 from cellar.application.screening import _condense_raw_data
 from cellar.application.screening._response_scale import fitted_layer
 from cellar.application.screening.protocol_activity_reader import (
+    DRAggRow,
     ProtocolActivityReader,
 )
 from cellar.application.shared.query import Query
@@ -121,6 +122,8 @@ class ReadoutValue:
     data_points: list[dict[str, float]] | None = None
     n: int | None = None
     sd: float | None = None
+    # A dose-response value read from reported endpoints: no curve behind it.
+    reported: bool = False
 
 
 @dataclass(frozen=True)
@@ -297,7 +300,7 @@ class GetProtocolActivitySummary:
         }
 
         # Index DR agg rows: (molecule_id, readout_definition_id) -> row
-        dr_agg_map: dict[tuple[uuid.UUID, uuid.UUID], object] = {
+        dr_agg_map: dict[tuple[uuid.UUID, uuid.UUID], DRAggRow] = {
             (row.molecule_id, row.readout_definition_id): row for row in data.dr_agg_rows
         }
 
@@ -352,6 +355,7 @@ class GetProtocolActivitySummary:
                         curve_class=curve_class,
                         curve_params=curve_params,
                         data_points=data_points,
+                        reported=dr_row.reported,
                     )
                 else:
                     # Numeric readout

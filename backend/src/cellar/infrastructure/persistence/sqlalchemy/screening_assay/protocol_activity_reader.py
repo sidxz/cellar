@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -276,6 +277,105 @@ def _dr_stmt(ws: uuid.UUID, pid: uuid.UUID, scope: AggregateScope) -> Select[Any
     return _scoped(stmt, ws, pid, scope, batch=c.batch_id, run=c.run_id)
 
 
+def _endpoint_stmt(ws: uuid.UUID, pid: uuid.UUID, scope: AggregateScope) -> Select[Any]:
+    """Reported endpoints per (molecule, dose-response readout-def) + scope keys.
+
+    A reported endpoint is a well-less raw value on the dose-response readout itself
+    (a summary import's CC50). It is read like a curve's primary: exact positive values
+    feed best and geo_mean, a ">"/"<" value is tested and, when the scope excludes
+    censored values, counted with its bound. ``_with_endpoints`` keeps a group only
+    where no curve answers it (rule D1).
+    """
+    v = _rd.value_numeric
+    exact = and_(_UNQUALIFIED, v > 0)
+    used = case((exact, v))
+    censored: list[ColumnElement[Any]] = []
+    if scope.exclude_censored:
+        censored = [
+            func.count(v).filter(or_(_GT, _LT)).label("n_censored"),
+            func.max(v).filter(_GT).label("censored_bound"),
+            func.min(v).filter(_LT).label("censored_below"),
+        ]
+    keys: dict[str, ColumnElement[Any]] = {
+        "molecule_id": _rd.molecule_id,
+        "readout_definition_id": _rd.readout_definition_id,
+    }
+    stmt = (
+        select(
+            *(expr.label(name) for name, expr in keys.items()),
+            func.min(used).label("best"),
+            func.exp(func.avg(func.ln(used))).label("geo_mean"),
+            func.count().label("n_tested"),
+            literal_column("0").label("n_inactive"),
+            func.count(used).label("n_used"),
+            *censored,
+        )
+        .select_from(_rd)
+        .join(ReadoutDefinitionModel, _rd.readout_definition_id == ReadoutDefinitionModel.id)
+        .join(RunModel, _rd.run_id == RunModel.id)
+        .where(
+            RunModel.protocol_id == pid,
+            RunModel.workspace_id == ws,
+            _rd.workspace_id == ws,
+            ReadoutDefinitionModel.data_type == "dose_response",
+            _rd.molecule_id.isnot(None),
+            _rd.well_id.is_(None),
+            _rd.is_computed == False,  # noqa: E712
+            _rd.normalization_applied.is_(None),
+            v.isnot(None),
+            _rd.is_outlier == False,  # noqa: E712
+            *_scope_filters(scope),
+        )
+        .group_by(*keys.values())
+    )
+    return _scoped(stmt, ws, pid, scope, batch=_rd.batch_id, run=_rd.run_id)
+
+
+def _group_key(row: DRAggRow, *, batch: bool = True) -> tuple[Any, ...]:
+    conditions = json.dumps(row.conditions, sort_keys=True) if row.conditions is not None else None
+    return (
+        row.molecule_id,
+        row.readout_definition_id,
+        row.batch_id if batch else None,
+        row.run_id,
+        conditions,
+    )
+
+
+def _with_endpoints(curves: list[DRAggRow], endpoints: list[DRAggRow]) -> list[DRAggRow]:
+    """The curve groups, plus each endpoint group no curve answers: fitted curves win,
+    reported endpoints fill in where a group has none (rule D1, as campaigns read it).
+
+    A batch is only part of the answer when both sides name one: a summary value with
+    no batch is answered by the compound's curve on any batch, and a curve with no
+    batch answers every batch's summary value.
+    """
+    exact = {_group_key(r) for r in curves}
+    any_batch = {_group_key(r, batch=False) for r in curves}
+    unbatched = {_group_key(r, batch=False) for r in curves if r.batch_id is None}
+
+    def answered(e: DRAggRow) -> bool:
+        loose = _group_key(e, batch=False)
+        return (
+            _group_key(e) in exact
+            or loose in unbatched
+            or (e.batch_id is None and loose in any_batch)
+        )
+
+    return [*curves, *(e for e in endpoints if not answered(e))]
+
+
+async def _dr_rows(
+    session: AsyncSession, ws: uuid.UUID, pid: uuid.UUID, scope: AggregateScope
+) -> list[DRAggRow]:
+    curves = [_dr_row(r) for r in (await session.execute(_dr_stmt(ws, pid, scope))).all()]
+    endpoints = [
+        _dr_row(r, reported=True)
+        for r in (await session.execute(_endpoint_stmt(ws, pid, scope))).all()
+    ]
+    return _with_endpoints(curves, endpoints)
+
+
 def _potency_rank() -> ColumnElement[int]:
     """Best curve first: one below the doses (active at all of them, or a primary stored
     "<"), then exact fits by fitted value, then "> top dose" and n.d. ones, whose fitted
@@ -325,9 +425,10 @@ def _numeric_row(r: Row[Any]) -> NumericReadoutRow:
     )
 
 
-def _dr_row(r: Row[Any]) -> DRAggRow:
+def _dr_row(r: Row[Any], *, reported: bool = False) -> DRAggRow:
     m = r._mapping
     return DRAggRow(
+        reported=reported,
         molecule_id=r.molecule_id,
         readout_definition_id=r.readout_definition_id,
         best=r.best,
@@ -485,10 +586,7 @@ class SQLAlchemyProtocolActivityReader:
                 _numeric_row(r)
                 for r in (await session.execute(_numeric_stmt(ws, pid, activity_scope))).all()
             ]
-            dr_agg_rows = [
-                _dr_row(r)
-                for r in (await session.execute(_dr_stmt(ws, pid, activity_scope))).all()
-            ]
+            dr_agg_rows = await _dr_rows(session, ws, pid, activity_scope)
 
             # ----------------------------------------------------------
             # Query 3b: Best curve params — MIN fitted_value per molecule
@@ -566,8 +664,5 @@ class SQLAlchemyProtocolActivityReader:
             numeric = (
                 await session.execute(_numeric_stmt(workspace_id, protocol_id, scope))
             ).all()
-            dr = (await session.execute(_dr_stmt(workspace_id, protocol_id, scope))).all()
-        return ActivityAggregates(
-            numeric_rows=[_numeric_row(r) for r in numeric],
-            dr_agg_rows=[_dr_row(r) for r in dr],
-        )
+            dr = await _dr_rows(session, workspace_id, protocol_id, scope)
+        return ActivityAggregates(numeric_rows=[_numeric_row(r) for r in numeric], dr_agg_rows=dr)

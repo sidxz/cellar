@@ -1,6 +1,7 @@
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ColDef, ValueGetterParams } from "ag-grid-community";
 import type { ReactElement } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { CatalogColumn } from "../../lib/activity-columns";
 import type { CompoundActivity } from "../../types";
@@ -143,5 +144,53 @@ describe("activity curve column", () => {
       expect(props).toMatchObject({ xRange: [0.1, 1000], yRange: [-10, 110] });
       expect(props.interceptValues).toBe(data.readouts.IC50.curve_params?.intercept_values);
     }
+  });
+});
+
+describe("activity intercept column on a reported endpoint", () => {
+  afterEach(cleanup);
+  const row = {
+    molecule_id: "m1",
+    readouts: { CC50: { best: 9, mean: 13.7477, reported: true } },
+  } as unknown as CompoundActivity;
+  const cell = (column: Partial<CatalogColumn>) => {
+    const cols = buildColumnDefs({
+      catalog: [
+        {
+          colId: "cc50",
+          readout: "CC50",
+          kind: "intercept",
+          label: "IC50",
+          group: null,
+          defaultVisible: true,
+          empty: false,
+          primary: true,
+          ...column,
+        },
+      ],
+      visible: new Set(["cc50"]),
+      readoutDefs: [],
+      statistic: "best",
+      showStructures: false,
+      hits: null,
+      sort: null,
+      flagsByMolecule: new Map(),
+      onToggleFlag: () => {},
+    });
+    const col = cols.find((c) => "colId" in c && c.colId === "cc50") as ColDef<CompoundActivity>;
+    const renderer = col.cellRenderer as (p: { data: CompoundActivity }) => ReactElement;
+    render(renderer({ data: row }));
+  };
+
+  it("shows the value with the reported badge in the primary column", () => {
+    cell({});
+    expect(screen.getByText("reported")).toBeInTheDocument();
+    expect(screen.getByText(/^9/)).toBeInTheDocument();
+  });
+
+  it("leaves a secondary intercept empty instead of asking for a recompute", () => {
+    cell({ primary: false, intercept: { kind: "ic", level: 90 } } as Partial<CatalogColumn>);
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.queryByText("reported")).not.toBeInTheDocument();
   });
 });

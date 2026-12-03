@@ -122,8 +122,10 @@ class TestComposeCriteria:
         # Both data tables referenced
         assert "fitted_value" in sql
         assert "value_numeric" in sql
-        # Two subqueries combined under one AND
-        assert sql.lower().count("molecules.id in") == 2
+        # Both conditions AND'd: the DR one reads curves, then reported endpoints where
+        # no curve answers (rule D1); the readout one its rows.
+        assert sql.lower().count("molecules.id in") == 3
+        assert sql.lower().count("molecules.id not in") == 1
 
     def test_activity_where_between_operator(self) -> None:
         """between requires min+max instead of value."""

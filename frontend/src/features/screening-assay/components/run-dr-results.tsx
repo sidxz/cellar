@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProtocol } from "../hooks/use-protocols";
+import { useReadoutDataByRun } from "../hooks/use-readout-data";
 import { useSetRunHitCriteria } from "../hooks/use-runs";
 import { curveFrame, curveLayer } from "../lib/curve-frame";
 import { isPercentNormalization } from "../lib/dose-response-math";
@@ -55,6 +56,7 @@ import { CurveNavigator } from "./curve-navigator";
 import { criterionLabel } from "./detail-tabs/use-activity-tab";
 import { DoseResponseChart } from "./dose-response-chart";
 import { RunHitCriteriaDialog } from "./hit-criteria-dialog";
+import { REPORTED_ENDPOINT_TITLE, ReportedEndpointBadge } from "./reported-endpoint-badge";
 import { RUN_DIAGNOSTIC_COLUMNS, buildColumnDefs } from "./run-dr-results-columns";
 import {
   type RunCurveClassFilter,
@@ -62,8 +64,13 @@ import {
   matchesRunViewFilters,
 } from "./run-dr-results-filtering";
 import { RunCurveClassFilterMenu, RunPotencyFilterControl } from "./run-dr-results-filters";
-import { applyHitFilter, buildCompoundRows } from "./run-dr-results-transforms";
-import type { CompoundCurveRow } from "./run-dr-results-transforms";
+import {
+  type CompoundCurveRow,
+  type FittedCurveRow,
+  applyHitFilter,
+  buildCompoundRows,
+  buildReportedRows,
+} from "./run-dr-results-transforms";
 import {
   displayDoseUnit,
   isConvertibleDoseUnit,
@@ -93,6 +100,9 @@ interface RunDoseResponseResultsProps {
 
 export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseResponseResultsProps) {
   const { data: protocol } = useProtocol(run.protocol_id);
+  // Reported endpoints (summary values on the dose-response readout) fill in compounds
+  // that have no curve in this run.
+  const { data: readouts, isLoading: readoutsLoading } = useReadoutDataByRun(run.id);
 
   // Per-run hit criteria — the run's persisted decision is the source of truth.
   // The protocol's recommended_hit_criteria is only a *suggestion*, surfaced
@@ -145,8 +155,24 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
   // Viewing state (row-click-driven, for single-compound detail sheet)
   const [viewingId, setViewingId] = useState<string | null>(null);
 
-  // Build rows from curves (already enriched with reg#, smiles, synonyms).
-  const allRows = useMemo(() => buildCompoundRows(curves), [curves]);
+  // The tab's columns follow the protocol's first dose-response readout; per-readout
+  // column groups are a separate UX (see spec §"Multi-readout-def disambiguation").
+  const drDef = useMemo(
+    () =>
+      protocol?.readout_definitions.find(
+        (r) => r.data_type === "dose_response" && r.dose_response_config,
+      ),
+    [protocol],
+  );
+  // Build rows from curves (already enriched with reg#, smiles, synonyms), then the
+  // compounds with only a reported endpoint.
+  const allRows = useMemo<CompoundCurveRow[]>(
+    () => [
+      ...buildCompoundRows(curves),
+      ...buildReportedRows(readouts, curves, drDef, protocol?.dose_unit),
+    ],
+    [curves, readouts, drDef, protocol?.dose_unit],
+  );
   const commonUnit = useMemo(() => {
     const units = new Set(allRows.map((row) => normalizeDoseUnit(row.fitted_unit)));
     const unit = [...units][0];
@@ -235,16 +261,8 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
   }, [selectedIndex, navigableRows.length, navigateTo]);
 
   // Column set is driven by the protocol's intercept specs — one column
-  // per declared intercept (EC50, EC90, IC10, ...). When the protocol
-  // declares multiple DOSE_RESPONSE readout-defs (e.g. target + counter-
-  // screen) we use the first one's intercepts; per-readout column groups
-  // are a separate UX (see spec §"Multi-readout-def disambiguation").
-  const protocolIntercepts = useMemo(() => {
-    const drDef = protocol?.readout_definitions.find(
-      (r) => r.data_type === "dose_response" && r.dose_response_config,
-    );
-    return drDef?.dose_response_config?.intercepts ?? [];
-  }, [protocol]);
+  // per declared intercept (EC50, EC90, IC10, ...), from `drDef`.
+  const protocolIntercepts = useMemo(() => drDef?.dose_response_config?.intercepts ?? [], [drDef]);
 
   // The layer a curve fits: the one it names, else (a payload without it) the protocol's.
   // One frame every thumbnail shares (all rows, so it stays put when the hit filter changes).
@@ -291,9 +309,11 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
 
   // Detail panel: curves for the viewed compound
   const viewingCurves = viewing?.all_curves ?? null;
+  // Only fitted curves can be compared; a reported endpoint has none.
+  const comparable = selectedRows.filter((row): row is FittedCurveRow => row.reported === null);
 
   // Loading
-  if (isLoading) {
+  if (isLoading || (curves.length === 0 && readoutsLoading)) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-14 w-full" />
@@ -302,7 +322,7 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
     );
   }
 
-  if (curves.length === 0) {
+  if (allRows.length === 0) {
     return (
       <EmptyState
         icon={FlaskConical}
@@ -592,7 +612,12 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
           <Button
             variant="outline"
             size="sm"
-            disabled={selectedRows.length < 2 || selectedRows.length > 5}
+            disabled={comparable.length < 2 || comparable.length > 5}
+            title={
+              comparable.length < selectedRows.length
+                ? "Compares fitted curves; reported values have none"
+                : undefined
+            }
             onClick={() =>
               comparisonRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
             }
@@ -602,7 +627,7 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
           <Button variant="outline" size="sm" onClick={() => setCollectionDialogOpen(true)}>
             <FolderPlus className="size-4" /> Add to Collection
           </Button>
-          {selectedRows.length > 5 && (
+          {comparable.length > 5 && (
             <span className="text-xs text-muted-foreground">Compare up to 5 compounds</span>
           )}
           <Button
@@ -681,11 +706,23 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
                 />
               </SheetHeader>
               <ScrollArea className="flex-1 min-h-0 px-4 pb-6">
-                {viewingCurves &&
+                {viewing.reported ? (
+                  <div className="space-y-2 py-4 text-sm">
+                    <p className="flex items-center gap-2">
+                      <span className="text-lg font-semibold tabular-nums">
+                        {viewing.reported.qualifier !== "=" && `${viewing.reported.qualifier} `}
+                        {viewing.fitted_value} {viewing.fitted_unit}
+                      </span>
+                      <ReportedEndpointBadge />
+                    </p>
+                    <p className="text-muted-foreground">
+                      {REPORTED_ENDPOINT_TITLE}. The value was imported as a number, so there are no
+                      dose points or fit to show.
+                    </p>
+                  </div>
+                ) : (
+                  viewingCurves &&
                   (() => {
-                    const drDef = protocol?.readout_definitions.find(
-                      (rd) => rd.dose_response_config != null,
-                    );
                     return (
                       <DoseResponseChart
                         curves={viewingCurves}
@@ -695,7 +732,8 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
                         yReadoutNormalization={layerOf(viewingCurves[0])}
                       />
                     );
-                  })()}
+                  })()
+                )}
               </ScrollArea>
             </>
           )}
@@ -703,16 +741,14 @@ export function RunDoseResponseResults({ run, curves, isLoading }: RunDoseRespon
       </Sheet>
 
       {/* Multi-select comparison — 2-5 compounds */}
-      {selectedRows.length >= 2 && selectedRows.length <= 5 && (
+      {comparable.length >= 2 && comparable.length <= 5 && (
         <Card ref={comparisonRef}>
           <CardHeader>
-            <CardTitle className="text-base">
-              Comparison ({selectedRows.length} compounds)
-            </CardTitle>
+            <CardTitle className="text-base">Comparison ({comparable.length} compounds)</CardTitle>
           </CardHeader>
           <CardContent>
             <ComparisonTable
-              rows={selectedRows.map((row, i) => ({
+              rows={comparable.map((row, i) => ({
                 label: row.registration_number,
                 batch: row.batch_number,
                 color: GROUP_PALETTE[i % GROUP_PALETTE.length],

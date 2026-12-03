@@ -18,6 +18,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import type { CurveFrame } from "../lib/curve-frame";
 import { CURVE_CLASS_LABELS } from "../types";
 import { DoseResponseSparkline } from "./dose-response-sparkline";
+import { ReportedEndpointBadge } from "./reported-endpoint-badge";
 import type { CompoundCurveRow } from "./run-dr-results-transforms";
 
 export function RunResultsMaximizeHeader({
@@ -247,6 +248,15 @@ export function RunResponseCell({
     observer.observe(element);
     return () => observer.disconnect();
   }, [compact]);
+
+  if (data.reported) {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs text-muted-foreground">
+        <ReportedEndpointBadge />
+        <span>No fitted curve</span>
+      </div>
+    );
+  }
 
   return (
     <button

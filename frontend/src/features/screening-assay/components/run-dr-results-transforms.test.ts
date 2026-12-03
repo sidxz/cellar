@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { DoseResponseCurve, HitCriterion } from "../types";
-import { applyHitFilter, buildCompoundRows } from "./run-dr-results-transforms";
-import type { CompoundCurveRow } from "./run-dr-results-transforms";
+import type { DoseResponseCurve, HitCriterion, ReadoutData } from "../types";
+import {
+  applyHitFilter,
+  buildCompoundRows,
+  buildReportedRows,
+  reportedDisplay,
+} from "./run-dr-results-transforms";
+import type { CompoundCurveRow, FittedCurveRow } from "./run-dr-results-transforms";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeRow(overrides: Partial<CompoundCurveRow> = {}): CompoundCurveRow {
+function makeRow(overrides: Partial<FittedCurveRow> = {}): FittedCurveRow {
   return {
+    reported: null,
     molecule_id: "mol-1",
     molecule_name: "Compound A",
     registration_number: "REG-001",
@@ -304,5 +310,116 @@ describe("buildCompoundRows — best curve", () => {
     expect(row.fitted_value).toBe(50);
     const [rest] = buildCompoundRows([stored("above", ">", 0.1), stored("exact", "=", 3)]);
     expect(rest.fitted_value).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reported endpoints
+// ---------------------------------------------------------------------------
+
+describe("buildReportedRows", () => {
+  const CC50 = {
+    id: "dr-def",
+    unit: "µM",
+    dose_response_config: { curve_type: "ic50" },
+  } as unknown as Parameters<typeof buildReportedRows>[2];
+  const endpoint = (molecule: string, overrides: Partial<ReadoutData> = {}) =>
+    ({
+      id: `rd-${molecule}-${overrides.batch_id ?? "b"}`,
+      molecule_id: molecule,
+      registration_number: molecule,
+      readout_definition_id: "dr-def",
+      well_id: null,
+      is_computed: false,
+      is_outlier: false,
+      value_numeric: 48,
+      value_qualifier: "=",
+      ...overrides,
+    }) as ReadoutData;
+  const curveFor = (molecule: string) =>
+    ({ id: `c-${molecule}`, molecule_id: molecule }) as unknown as DoseResponseCurve;
+
+  it("gives a compound with no curve a row from its reported value", () => {
+    const [row] = buildReportedRows([endpoint("CC-1", { replicate_count: 3 })], [], CC50);
+    expect(row.reported).toEqual({ qualifier: "=", replicate_count: 3 });
+    expect(row.fitted_value).toBe(48);
+    expect(row.fitted_unit).toBe("µM");
+    expect(row.r_squared).toBeNull();
+  });
+
+  it("leaves a compound with a curve to the curve, and skips wells, other readouts and outliers", () => {
+    const rows = buildReportedRows(
+      [
+        endpoint("FITTED"),
+        endpoint("WELL", { well_id: "w-1" }),
+        endpoint("OTHER", { readout_definition_id: "signal" }),
+        endpoint("OUT", { is_outlier: true }),
+        endpoint("KEPT"),
+      ],
+      [curveFor("FITTED")],
+      CC50,
+    );
+    expect(rows.map((r) => r.molecule_id)).toEqual(["KEPT"]);
+  });
+
+  it("keeps one row per compound, the lowest exact batch value, and reads >= as a bound", () => {
+    const [row] = buildReportedRows(
+      [
+        endpoint("CC-1", { batch_id: "b1", value_numeric: 30 }),
+        endpoint("CC-1", { batch_id: "b2", value_numeric: 12 }),
+      ],
+      [],
+      CC50,
+    );
+    expect(row.fitted_value).toBe(12);
+    const [bound] = buildReportedRows(
+      [endpoint("CC-2", { value_numeric: 12, value_qualifier: ">=" })],
+      [],
+      CC50,
+    );
+    expect(reportedDisplay(bound).reported).toEqual({ value: 12, qualifier: ">" });
+  });
+
+  it("picks a compound's batch as curves are picked: below-range bound, exact, then above", () => {
+    const pick = (...rows: ReadoutData[]) => buildReportedRows(rows, [], CC50)[0];
+    const exact60 = endpoint("CC-1", { batch_id: "b1", value_numeric: 60 });
+    const above50 = endpoint("CC-1", { batch_id: "b2", value_numeric: 50, value_qualifier: ">" });
+    const below5 = endpoint("CC-1", { batch_id: "b3", value_numeric: 5, value_qualifier: "<" });
+    expect(pick(above50, exact60).fitted_value).toBe(60);
+    expect(pick(exact60, above50, below5).reported.qualifier).toBe("<");
+  });
+
+  it("takes the protocol's dose unit when the readout states none", () => {
+    const [row] = buildReportedRows(
+      [endpoint("CC-1")],
+      [],
+      { ...CC50, unit: null } as typeof CC50,
+      "uM",
+    );
+    expect(row.fitted_unit).toBe("uM");
+  });
+
+  it("is tested by a run's primary hit rule, qualifier and all, but never by a keyed one", () => {
+    const rows: CompoundCurveRow[] = buildReportedRows(
+      [
+        endpoint("POTENT", { value_numeric: 9 }),
+        endpoint("WEAK", { value_numeric: 74 }),
+        endpoint("CENSORED", { value_numeric: 50, value_qualifier: ">" }),
+      ],
+      [],
+      CC50,
+    );
+    const lt20: HitCriterion = { readout_name: "IC50", operator: "lt", value: 20 };
+    expect(applyHitFilter(rows, [lt20], DR).map((r) => r.molecule_id)).toEqual(["POTENT"]);
+    const gt40: HitCriterion = { readout_name: "IC50", operator: "gt", value: 40 };
+    expect(applyHitFilter(rows, [gt40], DR).map((r) => r.molecule_id)).toEqual([
+      "WEAK",
+      "CENSORED",
+    ]);
+    const ic90: HitCriterion = {
+      ...lt20,
+      intercept_key: { kind: "ic", level: 90 },
+    } as HitCriterion;
+    expect(applyHitFilter(rows, [ic90], DR)).toEqual([]);
   });
 });

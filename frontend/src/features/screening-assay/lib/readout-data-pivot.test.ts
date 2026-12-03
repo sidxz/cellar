@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { DoseResponseCurve, ReadoutData, ReadoutDefinition } from "../types";
-import { hasComputedLayer, hasRawLayer, pivotReadoutData, valueKey } from "./readout-data-pivot";
+import {
+  hasComputedLayer,
+  hasRawLayer,
+  pivotReadoutData,
+  reportedEndpoint,
+  reportedSortValue,
+  valueKey,
+} from "./readout-data-pivot";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -285,5 +292,52 @@ describe("readout layers", () => {
     expect([hasRawLayer(norm), hasComputedLayer(norm)]).toEqual([true, true]);
     const calc = def({ is_calculated: true });
     expect([hasRawLayer(calc), hasComputedLayer(calc)]).toEqual([false, true]);
+  });
+});
+
+describe("reportedEndpoint", () => {
+  const summary = (overrides: Partial<ReadoutData> = {}) =>
+    makeRow({ well_id: null, readout_definition_id: "dr-def", value_numeric: 48, ...overrides });
+  const lookup = (curves: DoseResponseCurve[] = []) =>
+    new Map([["dr-def", new Map(curves.map((c) => [`${c.molecule_id}::${c.batch_id}`, c]))]]);
+
+  it("reads a summary value on a dose-response readout with no curve", () => {
+    const [row] = pivotReadoutData([summary()], lookup());
+    expect(reportedEndpoint(row, "dr-def")?.value_numeric).toBe(48);
+  });
+
+  it("gives way to the compound's fitted curve", () => {
+    const [row] = pivotReadoutData([summary()], lookup([makeCurve()]));
+    expect(reportedEndpoint(row, "dr-def")).toBeNull();
+  });
+
+  it("lets a curve on any batch answer a value with no batch, and a batchless curve answer all", () => {
+    const onB1 = lookup([makeCurve({ batch_id: "batch-1" })]);
+    const [batchless] = pivotReadoutData([summary({ batch_id: null })], onB1);
+    expect(reportedEndpoint(batchless, "dr-def", onB1.get("dr-def"))).toBeNull();
+
+    const [otherBatch] = pivotReadoutData([summary({ batch_id: "batch-2" })], onB1);
+    expect(reportedEndpoint(otherBatch, "dr-def", onB1.get("dr-def"))?.value_numeric).toBe(48);
+
+    const unbatched = lookup([makeCurve({ batch_id: undefined })]);
+    const [batched] = pivotReadoutData([summary({ batch_id: "batch-2" })], unbatched);
+    expect(reportedEndpoint(batched, "dr-def", unbatched.get("dr-def"))).toBeNull();
+  });
+
+  it("sorts a bound outside every exact value", () => {
+    expect(reportedSortValue(summary({ value_qualifier: "<", value_numeric: 0.1 }))).toBe(
+      Number.NEGATIVE_INFINITY,
+    );
+    expect(reportedSortValue(summary({ value_qualifier: ">=", value_numeric: 100 }))).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+    expect(reportedSortValue(summary())).toBe(48);
+  });
+
+  it("never reads a per-well value or an outlier as an endpoint", () => {
+    const [wellRow] = pivotReadoutData([summary({ well_id: "well-1" })], lookup());
+    expect(reportedEndpoint(wellRow, "dr-def")).toBeNull();
+    const [outlier] = pivotReadoutData([summary({ is_outlier: true })], lookup());
+    expect(reportedEndpoint(outlier, "dr-def")).toBeNull();
   });
 });

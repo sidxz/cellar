@@ -29,6 +29,32 @@ export interface PivotRow {
 export const valueKey = (defId: string, isComputed: boolean) =>
   `${defId}::${isComputed ? "c" : "r"}`;
 
+/** A dose-response readout's reported endpoint on this row: its well-less, non-outlier value
+ *  (a summary import), read only when no fitted curve answers it. The curve wins (rule D1, as
+ *  campaigns and search read it). A batch only counts when both sides name one: a value with
+ *  no batch gives way to the compound's curve on any batch, and a curve with no batch answers
+ *  every batch's value. `curvesOfDef` is the readout's curves keyed `molecule::batch`. */
+export function reportedEndpoint(
+  row: Pick<PivotRow, "values" | "curves" | "moleculeId">,
+  defId: string,
+  curvesOfDef?: ReadonlyMap<string, DoseResponseCurve>,
+): ReadoutData | null {
+  if (row.curves.has(defId)) return null;
+  const value = row.values.get(valueKey(defId, false));
+  if (!value || value.well_id || value.value_numeric == null || value.is_outlier) return null;
+  const curves = [...(curvesOfDef?.values() ?? [])].filter((c) => c.molecule_id === row.moleculeId);
+  return curves.some((c) => !c.batch_id || !value.batch_id) ? null : value;
+}
+
+/** How a reported value sorts beside fitted ones: a "<" bound before every exact value,
+ *  a ">" bound after them (as `formatInterceptDisplay` sorts a censored fit). */
+export function reportedSortValue(value: ReadoutData): number | null {
+  const q = value.value_qualifier;
+  if (q === "<" || q === "<=") return Number.NEGATIVE_INFINITY;
+  if (q === ">" || q === ">=") return Number.POSITIVE_INFINITY;
+  return value.value_numeric ?? null;
+}
+
 /** The engine writes is_computed rows for a readout that is calculated, normalized, or read
  *  from a temperature window. */
 export function hasComputedLayer(

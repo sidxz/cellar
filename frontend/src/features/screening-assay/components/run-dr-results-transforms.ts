@@ -3,6 +3,7 @@ import { shortId } from "@/shared/lib/utils";
 import { admittedClasses } from "../lib/hit-criteria-defaults";
 import {
   type InterceptDisplay,
+  boundText,
   curvePotency,
   doseRange,
   findInterceptValue,
@@ -14,15 +15,17 @@ import {
   type DoseResponseCurve,
   type HitCriterion,
   type InterceptValue,
+  type ReadoutData,
+  type ReadoutDefinition,
   narrowInterceptValues,
 } from "../types";
+import { REPORTED_ENDPOINT_TITLE } from "./reported-endpoint-badge";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-/** One row in the grid = one compound (best curve per molecule) */
-export interface CompoundCurveRow {
+interface CompoundRowBase {
   molecule_id: string;
   molecule_name: string;
   registration_number: string;
@@ -30,13 +33,9 @@ export interface CompoundCurveRow {
   smiles: string | null;
   batch_number: string | null;
   curve_type: string;
+  /** The primary intercept: the fit's headline value, or a reported endpoint's value. */
   fitted_value: number;
   fitted_unit: string;
-  hill_slope: number;
-  top: number;
-  bottom: number;
-  r_squared: number;
-  num_points: number;
   curve_class: CurveClass | null;
   data_points: Array<{ x: number; y: number }> | null;
   /** Per-spec intercepts (EC50, EC90, IC10, ...) from this curve's fit.
@@ -47,6 +46,29 @@ export interface CompoundCurveRow {
   /** All curves for this molecule in this run (for detail panel) */
   all_curves: DoseResponseCurve[];
 }
+
+/** One row in the grid = one compound (best curve per molecule) */
+export interface FittedCurveRow extends CompoundRowBase {
+  reported: null;
+  hill_slope: number;
+  top: number;
+  bottom: number;
+  r_squared: number;
+  num_points: number;
+}
+
+/** A compound with no fitted curve in this run but a reported endpoint (a summary import)
+ *  on the tab's dose-response readout. It stands for the primary intercept only. */
+export interface ReportedEndpointRow extends CompoundRowBase {
+  reported: { qualifier: "=" | "<" | ">"; replicate_count: number | null };
+  hill_slope: null;
+  top: null;
+  bottom: null;
+  r_squared: null;
+  num_points: null;
+}
+
+export type CompoundCurveRow = FittedCurveRow | ReportedEndpointRow;
 
 // ---------------------------------------------------------------------------
 // Transforms
@@ -59,10 +81,10 @@ export interface CompoundCurveRow {
  * paginated `useMolecules()` lookup (which hid structure for any compound
  * past the first page).
  */
-export function buildCompoundRows(curves: DoseResponseCurve[]): CompoundCurveRow[] {
+export function buildCompoundRows(curves: DoseResponseCurve[]): FittedCurveRow[] {
   const byMolecule = groupBy(curves, (c) => c.molecule_id);
 
-  const rows: CompoundCurveRow[] = [];
+  const rows: FittedCurveRow[] = [];
   for (const [, molCurves] of byMolecule) {
     // Best curve = most potent, excluding inactive, ranked as the backend's protocol summary
     // ranks it: below the doses (active at every dose, or a primary stored "<") first, then
@@ -89,6 +111,7 @@ export function buildCompoundRows(curves: DoseResponseCurve[]): CompoundCurveRow
     }
 
     rows.push({
+      reported: null,
       molecule_id: best.molecule_id,
       molecule_name: best.molecule_name ?? "",
       registration_number: best.registration_number ?? shortId(best.molecule_id),
@@ -111,6 +134,96 @@ export function buildCompoundRows(curves: DoseResponseCurve[]): CompoundCurveRow
     });
   }
   return rows;
+}
+
+/** Rows for compounds that have a reported endpoint on `readout` and no curve in this run.
+ *
+ *  The curve wins whenever the compound has one (rule D1, as campaigns and search read
+ *  it). A reported endpoint is a well-less, non-outlier value on the dose-response readout
+ *  itself. One row per compound, like the curves: when several batches report, the most
+ *  potent stands for it, ranked as curves are ("<" bounds, then exact values, then ">"
+ *  bounds; the lowest within each). Its unit is the readout's, else `doseUnit`. */
+export function buildReportedRows(
+  readouts: ReadoutData[] | undefined,
+  curves: DoseResponseCurve[],
+  readout: Pick<ReadoutDefinition, "id" | "unit" | "dose_response_config"> | undefined,
+  doseUnit = "",
+): ReportedEndpointRow[] {
+  if (!readouts || !readout) return [];
+  const fitted = new Set(curves.map((c) => c.molecule_id));
+  const endpoints = readouts.filter(
+    (r) =>
+      r.readout_definition_id === readout.id &&
+      r.molecule_id != null &&
+      !fitted.has(r.molecule_id) &&
+      !r.well_id &&
+      !r.is_computed &&
+      !r.is_outlier &&
+      r.value_numeric != null,
+  );
+  const rows: ReportedEndpointRow[] = [];
+  for (const [moleculeId, group] of groupBy(endpoints, (r) => r.molecule_id as string)) {
+    const rank = (r: ReadoutData) =>
+      ({ "<": 0, "=": 1, ">": 2 })[endpointQualifier(r.value_qualifier)];
+    const best = group.reduce((a, b) =>
+      (rank(b) - rank(a) || (b.value_numeric ?? 0) - (a.value_numeric ?? 0)) < 0 ? b : a,
+    );
+    rows.push({
+      reported: {
+        qualifier: endpointQualifier(best.value_qualifier),
+        replicate_count: best.replicate_count ?? null,
+      },
+      molecule_id: moleculeId,
+      molecule_name: best.molecule_name ?? "",
+      registration_number: best.registration_number ?? shortId(moleculeId),
+      synonyms: best.synonyms ?? [],
+      smiles: best.smiles ?? null,
+      batch_number: best.batch_number ?? null,
+      curve_type: readout.dose_response_config?.curve_type ?? "",
+      fitted_value: best.value_numeric as number,
+      fitted_unit: readout.unit || doseUnit,
+      curve_class: null,
+      data_points: null,
+      intercept_values: null,
+      all_curves: [],
+      hill_slope: null,
+      top: null,
+      bottom: null,
+      r_squared: null,
+      num_points: null,
+    });
+  }
+  return rows;
+}
+
+/** A summary import accepts ">=" / "<="; read them as the bound they state, as campaigns do. */
+function endpointQualifier(q: string | null | undefined): "=" | "<" | ">" {
+  if (q === ">" || q === ">=") return ">";
+  if (q === "<" || q === "<=") return "<";
+  return "=";
+}
+
+/** A reported endpoint's value as an intercept cell reads it: the number as imported, its
+ *  qualifier kept, sorting like a fitted bound ("<" first, ">" after every exact value). */
+export function reportedDisplay(row: ReportedEndpointRow): InterceptDisplay {
+  const { qualifier } = row.reported;
+  const value = row.fitted_value;
+  const text = `${qualifier === "=" ? "" : `${qualifier} `}${boundText(value)}`;
+  return {
+    kind: qualifier === "=" ? "scalar" : "qualifier",
+    text,
+    primary: text,
+    tooltip: REPORTED_ENDPOINT_TITLE,
+    warning: false,
+    sortValue:
+      qualifier === "<"
+        ? Number.NEGATIVE_INFINITY
+        : qualifier === ">"
+          ? Number.POSITIVE_INFINITY
+          : value,
+    reported: { value, qualifier },
+    decoration: null,
+  };
 }
 
 /** Apply hit criteria filter to compound rows.
@@ -155,6 +268,8 @@ export function applyHitFilter(
 
 /** The value the rule tests, as the row's cell reports it (class, stored qualifier, doses). */
 function rowValueForRule(row: CompoundCurveRow, rule: HitCriterion): InterceptDisplay | null {
+  // A reported endpoint stands for the primary intercept only.
+  if (row.reported) return rule.intercept_key ? null : reportedDisplay(row);
   const raw_data = row.data_points;
   if (!rule.intercept_key) return curvePotency({ ...row, raw_data });
   const match = findInterceptValue(row.intercept_values, {

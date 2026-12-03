@@ -32,6 +32,8 @@ import {
   hasComputedLayer,
   hasRawLayer,
   pivotReadoutData,
+  reportedEndpoint,
+  reportedSortValue,
   valueKey,
 } from "../lib/readout-data-pivot";
 import {
@@ -45,6 +47,7 @@ import {
 } from "../types";
 import { ReadoutCompoundCell, ReadoutPositionCell } from "./readout-data-table-cells";
 import { type ReadoutTableRow, readoutTableRows } from "./readout-data-table-view";
+import { ReportedEndpointBadge } from "./reported-endpoint-badge";
 import { RunResultsMaximizeHeader, RunStructureCell } from "./run-dr-results-cells";
 import { normalizeDoseUnit } from "./run-dr-results-view";
 import { useRunResultsFocus } from "./use-run-results-focus";
@@ -93,6 +96,17 @@ function ReplicateCount({ n }: { n: number | null }) {
       title={n == null ? "Replicates not recorded" : `Mean of ${n} replicates`}
     >
       {n == null ? "n —" : `n=${n}`}
+    </span>
+  );
+}
+
+/** A reported endpoint in a dose-response column: the value as imported, marked as reported. */
+function ReportedValue({ row }: { row: ReadoutData }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span>{formatValue(row)}</span>
+      <ReplicateCount n={row.replicate_count ?? null} />
+      <ReportedEndpointBadge />
     </span>
   );
 }
@@ -263,7 +277,14 @@ export function ReadoutDataTable({
               headerClass: "ag-right-aligned-header",
               valueGetter: (p) => {
                 const curve = p.data?.curves.get(rd.id);
-                if (!curve) return null;
+                if (!curve) {
+                  // A reported endpoint stands for the readout's primary intercept only.
+                  const reported =
+                    isPrimary && p.data
+                      ? reportedEndpoint(p.data, rd.id, curveLookup.get(rd.id))
+                      : null;
+                  return reported ? reportedSortValue(reported) : null;
+                }
                 const iv = findInterceptValue(narrowInterceptValues(curve.intercept_values), spec);
                 const value = iv?.value ?? (isPrimary ? curve.fitted_value : null);
                 return formatInterceptDisplay({
@@ -278,6 +299,11 @@ export function ReadoutDataTable({
               cellRenderer: (params: { data: PivotRow | undefined }) => {
                 const curve = params.data?.curves.get(rd.id);
                 if (!curve) {
+                  const reported =
+                    isPrimary && params.data
+                      ? reportedEndpoint(params.data, rd.id, curveLookup.get(rd.id))
+                      : null;
+                  if (reported) return <ReportedValue row={reported} />;
                   return <span className="text-muted-foreground">{"—"}</span>;
                 }
                 const iv = findInterceptValue(narrowInterceptValues(curve.intercept_values), spec);
@@ -343,10 +369,21 @@ export function ReadoutDataTable({
           minWidth: 140,
           cellClass: "text-right tabular-nums",
           headerClass: "ag-right-aligned-header",
-          valueGetter: (p) => p.data?.curves.get(rd.id)?.fitted_value ?? null,
+          valueGetter: (p) =>
+            p.data?.curves.get(rd.id)?.fitted_value ??
+            (() => {
+              const reported = p.data
+                ? reportedEndpoint(p.data, rd.id, curveLookup.get(rd.id))
+                : null;
+              return reported ? reportedSortValue(reported) : null;
+            })(),
           cellRenderer: (params: { data: PivotRow | undefined }) => {
             const curve = params.data?.curves.get(rd.id);
             if (!curve) {
+              const reported = params.data
+                ? reportedEndpoint(params.data, rd.id, curveLookup.get(rd.id))
+                : null;
+              if (reported) return <ReportedValue row={reported} />;
               return <span className="text-muted-foreground">{"\u2014"}</span>;
             }
             return (
@@ -511,6 +548,7 @@ export function ReadoutDataTable({
     setExpanded,
     buttonRef,
     plateMap?.dose_unit,
+    curveLookup,
   ]);
 
   return (

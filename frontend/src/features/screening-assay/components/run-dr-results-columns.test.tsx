@@ -127,3 +127,54 @@ describe("run potency display units", () => {
     expect(screen.getByText("Not determined")).toBeInTheDocument();
   });
 });
+
+describe("run dose-response columns on a reported endpoint", () => {
+  const ic50 = { kind: "ic", level: 50, basis: "relative_percent", label: null } as const;
+  const ic90 = { ...ic50, level: 90 } as const;
+  const data = {
+    reported: { qualifier: ">", replicate_count: null },
+    molecule_id: "m-1",
+    registration_number: "CC-061504",
+    fitted_value: 50,
+    fitted_unit: "µM",
+    curve_class: null,
+    data_points: null,
+    intercept_values: null,
+  } as unknown as CompoundCurveRow;
+  const columns = buildColumnDefs([ic50, ic90], undefined, {});
+  const cell = (colId: string) => {
+    const col = columns.find((c) => c.colId === colId);
+    if (!col) throw new Error(`Missing ${colId}`);
+    return col;
+  };
+
+  it("shows the imported value, bound and badge in the primary column only", () => {
+    const primary = cell("intercept:ic:50");
+    renderElement(
+      (primary.cellRenderer as (params: { data: CompoundCurveRow }) => ReactElement)({ data }),
+    );
+    expect(screen.getByText("> 50")).toBeInTheDocument();
+    expect(screen.getByText("reported")).toBeInTheDocument();
+    expect(screen.queryByText("Above tested range")).not.toBeInTheDocument();
+    expect(
+      (primary.valueGetter as (params: { data: CompoundCurveRow }) => number | null)({ data }),
+    ).toBe(Number.POSITIVE_INFINITY);
+    cleanup();
+    renderElement(
+      (
+        cell("intercept:ic:90").cellRenderer as (params: { data: CompoundCurveRow }) => ReactElement
+      )({ data }),
+    );
+    expect(screen.getByText("—")).toBeInTheDocument();
+  });
+
+  it("says there is no fitted curve instead of drawing one", () => {
+    renderElement(
+      (cell("sparkline").cellRenderer as (params: { data: CompoundCurveRow }) => ReactElement)({
+        data,
+      }),
+    );
+    expect(screen.getByText("No fitted curve")).toBeInTheDocument();
+    expect(DoseResponseSparkline).not.toHaveBeenCalled();
+  });
+});

@@ -94,3 +94,22 @@ describe("run table view filters", () => {
     expect(matchesRunViewFilters({ ...row, fitted_unit: "mg/mL" }, [], filter())).toBe(false);
   });
 });
+
+describe("run table view filters on a reported endpoint", () => {
+  const reported = {
+    reported: { qualifier: ">", replicate_count: null },
+    fitted_value: 50,
+    fitted_unit: "µM",
+    curve_class: null,
+    data_points: null,
+    intercept_values: null,
+  } as unknown as CompoundCurveRow;
+  it("reads its value and bound on the primary intercept only", () => {
+    const gte = filter({ operator: "gte", threshold: 40, unit: "uM" });
+    expect(matchesRunViewFilters(reported, [], gte)).toBe(true);
+    expect(matchesRunViewFilters(reported, [], filter({ threshold: 100, unit: "uM" }))).toBe(false);
+    expect(matchesRunViewFilters(reported, [], { ...gte, spec: secondary, primary: false })).toBe(
+      false,
+    );
+  });
+});

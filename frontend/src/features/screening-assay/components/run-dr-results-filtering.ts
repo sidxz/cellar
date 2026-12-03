@@ -1,7 +1,7 @@
 import { doseRange, findInterceptValue, formatInterceptDisplay } from "../lib/intercept-label";
 import { meetsRule } from "../lib/melt-hits";
 import type { CurveClass, InterceptSpec } from "../types";
-import type { CompoundCurveRow } from "./run-dr-results-transforms";
+import { type CompoundCurveRow, reportedDisplay } from "./run-dr-results-transforms";
 import { doseUnitScale, isConvertibleDoseUnit, normalizeDoseUnit } from "./run-dr-results-view";
 
 export type RunCurveClassFilter = CurveClass | "unclassified";
@@ -31,18 +31,7 @@ export function matchesRunViewFilters(
   )
     return false;
 
-  const intercept = potency.spec
-    ? findInterceptValue(row.intercept_values, potency.spec)
-    : row.intercept_values?.[0];
-  const display = formatInterceptDisplay({
-    value: intercept?.value ?? (potency.primary ? row.fitted_value : null),
-    at_bound: intercept?.at_bound,
-    qualifier: intercept?.qualifier,
-    primary: potency.primary,
-    curve_class: row.curve_class,
-    ...doseRange(row.data_points),
-  });
-  const { value, qualifier } = display.reported;
+  const { value, qualifier } = potencyReport(row, potency).reported;
   if (value == null || qualifier === "nd") return false;
 
   // Use the existing bound-aware comparison: a censored result matches only when every
@@ -52,4 +41,24 @@ export function matchesRunViewFilters(
     { readout_name: "Potency", operator: potency.operator, value: potency.threshold },
     qualifier,
   );
+}
+
+/** The intercept the potency filter reads; a reported endpoint speaks for the primary only. */
+function potencyReport(row: CompoundCurveRow, potency: RunPotencyFilter) {
+  if (row.reported) {
+    return potency.primary
+      ? reportedDisplay(row)
+      : { reported: { value: null, qualifier: "nd" as const } };
+  }
+  const intercept = potency.spec
+    ? findInterceptValue(row.intercept_values, potency.spec)
+    : row.intercept_values?.[0];
+  return formatInterceptDisplay({
+    value: intercept?.value ?? (potency.primary ? row.fitted_value : null),
+    at_bound: intercept?.at_bound,
+    qualifier: intercept?.qualifier,
+    primary: potency.primary,
+    curve_class: row.curve_class,
+    ...doseRange(row.data_points),
+  });
 }
