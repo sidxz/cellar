@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
 import structlog
+
+from cellar.domain.shared.errors import ValidationError
 
 logger = structlog.get_logger(__name__)
 
@@ -21,6 +24,10 @@ class InfisicalSecretProvider:
 
     If Infisical is unreachable, ``get_secret`` returns ``None`` rather than
     raising — callers should treat missing secrets gracefully.
+
+    A key goes into the request address, where ``../`` would lead to another
+    workspace's secret.  Keys that hold anything but a plain name are therefore
+    never sent: they read as missing, delete nothing, and cannot be written.
     """
 
     def __init__(
@@ -73,6 +80,8 @@ class InfisicalSecretProvider:
     @staticmethod
     def _sanitize_key(key: str) -> str:
         """Infisical secret names must be alphanumeric + underscores."""
+        if not re.fullmatch(r"[A-Za-z0-9_:-]+", key):
+            raise ValidationError("Not a valid secret name")
         return key.replace(":", "_").replace("-", "_").upper()
 
     # ------------------------------------------------------------------
@@ -80,13 +89,13 @@ class InfisicalSecretProvider:
     # ------------------------------------------------------------------
 
     async def get_secret(self, key: str) -> str | None:
-        safe_key = self._sanitize_key(key)
-        url = (
-            f"{self._base_url}/api/v3/secrets/raw/{safe_key}"
-            f"?workspaceId={self._project_id}"
-            f"&environment={self._environment}"
-        )
         try:
+            safe_key = self._sanitize_key(key)
+            url = (
+                f"{self._base_url}/api/v3/secrets/raw/{safe_key}"
+                f"?workspaceId={self._project_id}"
+                f"&environment={self._environment}"
+            )
             resp = await self._send("GET", url)
             if resp.status_code == 404:
                 return None
@@ -119,13 +128,18 @@ class InfisicalSecretProvider:
         resp.raise_for_status()
 
     async def delete_secret(self, key: str) -> None:
-        safe_key = self._sanitize_key(key)
-        url = (
-            f"{self._base_url}/api/v3/secrets/raw/{safe_key}"
-            f"?workspaceId={self._project_id}"
-            f"&environment={self._environment}"
+        try:
+            safe_key = self._sanitize_key(key)
+        except ValidationError:
+            # Sending it could delete someone else's secret. Not an error, so that the
+            # saved row stays removable; an older "a b" or "a.b" secret is left behind.
+            logger.warning("infisical.secret_delete_refused", key=key)
+            return
+        # Infisical reads a delete's project and environment from the body only.
+        body = {"workspaceId": self._project_id, "environment": self._environment}
+        resp = await self._send(
+            "DELETE", f"{self._base_url}/api/v3/secrets/raw/{safe_key}", json=body
         )
-        resp = await self._send("DELETE", url)
         # 404 is acceptable — secret already gone.
         if resp.status_code != 404:
             resp.raise_for_status()
