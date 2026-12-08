@@ -22,6 +22,9 @@ const nextConfig: NextConfig = {
       // RDKit.js WASM has `require('fs')` in its Node.js detection path.
       // Stub it out for client bundles — the WASM loader uses fetch, not fs.
       fs: "./src/shared/lib/rdkit/empty-module.ts",
+      // unzipper (under exceljs) requires the S3 client only inside its S3 reader,
+      // which exceljs never calls. We don't install it, so the server build can't find it.
+      "@aws-sdk/client-s3": "./src/shared/lib/rdkit/empty-module.ts",
     },
   },
 };
