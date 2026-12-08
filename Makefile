@@ -171,7 +171,7 @@ security-scan: ## Trivy gate before a release: repo lockfiles + secrets, then bo
 	@command -v trivy >/dev/null || { echo "trivy is not installed: brew install trivy"; exit 1; }
 	trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
 	  --skip-dirs node_modules,.venv,.next,.claude,snapshots,backend/data,.logs .
-	$(COMPOSE_INFRA) -f docker-compose.yml build backend frontend
+	$(COMPOSE_INFRA) -f docker-compose.yml build --pull backend frontend
 	trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $(IMAGE_PREFIX)-backend
 	trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $(IMAGE_PREFIX)-frontend
 
