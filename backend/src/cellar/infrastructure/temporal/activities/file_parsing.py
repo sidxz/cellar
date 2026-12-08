@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import structlog
 from temporalio import activity
@@ -133,6 +133,7 @@ def save_upload_to_storage(content: bytes, filename: str) -> str:
     upload_id = str(uuid.uuid4())
     upload_dir = StorageSettings().subdir("bulk-imports") / upload_id
     upload_dir.mkdir(parents=True, exist_ok=True)
-    file_path = upload_dir / filename
+    # Only the file's own name: folders in it would lead out of upload_dir.
+    file_path = upload_dir / PurePosixPath(filename).name
     file_path.write_bytes(content)
     return str(file_path)

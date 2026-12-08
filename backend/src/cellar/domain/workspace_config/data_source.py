@@ -20,6 +20,7 @@ from cellar.domain.workspace_config.events import (
     DataSourceDeactivated,
     DataSourceUpdated,
 )
+from cellar.domain.workspace_config.external_api_key import clean_key_name
 
 __all__ = [
     "DataSource",
@@ -207,7 +208,7 @@ class DataSource(AggregateRoot):
             name=name.strip(),
             source_type=source_type.strip(),
             config=config,
-            api_key_name=api_key_name.strip() if api_key_name else None,
+            api_key_name=_clean_api_key_name(api_key_name),
             entity_mappings=entity_mappings or [],
             registration_mapping=registration_mapping,
             created_by=created_by,
@@ -296,10 +297,7 @@ class DataSource(AggregateRoot):
         if config is not ...:
             self.config = dict(config)
         if api_key_name is not ...:
-            if api_key_name is None:
-                self.api_key_name = None
-            else:
-                self.api_key_name = str(api_key_name).strip() or None
+            self.api_key_name = _clean_api_key_name(api_key_name)
         if entity_mappings is not ...:
             self.entity_mappings = list(entity_mappings)
         if registration_mapping is not ...:
@@ -366,6 +364,11 @@ class DataSource(AggregateRoot):
             if em.entity_type == entity_type:
                 return em
         return None
+
+
+def _clean_api_key_name(name: str | None) -> str | None:
+    """A blank name means the source needs no API key."""
+    return clean_key_name(name) if name and name.strip() else None
 
 
 # ======================================================================

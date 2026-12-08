@@ -3,8 +3,10 @@
 import json
 
 import httpx
+import pytest
 import respx
 
+from cellar.domain.shared.errors import ValidationError
 from cellar.infrastructure.di._core import _build_secret_provider
 from cellar.infrastructure.secrets.infisical_provider import InfisicalSecretProvider
 
@@ -96,3 +98,67 @@ async def test_secret_store_is_built_from_client_credentials(monkeypatch):
     respx.get(SECRET).mock(return_value=_secret("vault-key"))
 
     assert await _build_secret_provider().get_secret("ws-1:cdd_vault") == "vault-key"
+
+
+@respx.mock
+async def test_delete_names_the_project_in_a_json_body():
+    """Infisical answers 422 to a delete whose project is only in the query string."""
+    respx.post(LOGIN).mock(return_value=_token("tok-1"))
+
+    def infisical(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content or b"{}")
+        ok = body.get("workspaceId") == "proj" and body.get("environment") == "dev"
+        return httpx.Response(200 if ok else 422, json={})
+
+    deleted = respx.delete(SECRET).mock(side_effect=infisical)
+
+    await _provider().delete_secret("ws-1:cdd_vault")
+
+    assert deleted.call_count == 1
+
+
+# Each would reach an address other than the caller's own secret if it got into the URL.
+OUTSIDE_NAMES = [
+    "ws-1:x/../WS_2_CDD_VAULT",
+    "ws-1:x/%2e%2e/WS_2_CDD_VAULT",
+    "ws-1:x/../../../../status",
+    "ws-1:cdd_vault?environment=prod",
+    "ws-1:cdd_vault#",
+    "ws-1:x\\..\\WS_2_CDD_VAULT",
+    "ws-1:cdd vault",
+    "ws-1:cdd_vault\n",
+    "ws-1:cdd_va\u0131lt",
+    "",
+]
+
+
+def _answer_everything() -> respx.Route:
+    """Any request at all would succeed, so only the provider can stop it."""
+    respx.post(LOGIN).mock(return_value=_token("tok-1"))
+    return respx.route(host="infisical.test").mock(return_value=_secret("someone-elses-key"))
+
+
+@respx.mock
+@pytest.mark.parametrize("key", OUTSIDE_NAMES)
+async def test_a_name_that_leaves_its_slot_reads_as_missing(key):
+    store = _answer_everything()
+    assert await _provider().get_secret(key) is None
+    assert store.call_count == 0
+
+
+@respx.mock
+@pytest.mark.parametrize("key", OUTSIDE_NAMES)
+async def test_a_name_that_leaves_its_slot_is_never_written(key):
+    store = _answer_everything()
+    with pytest.raises(ValidationError):
+        await _provider().set_secret(key, "attacker-value")
+    assert store.call_count == 0
+
+
+@respx.mock
+@pytest.mark.parametrize("key", OUTSIDE_NAMES)
+async def test_a_name_that_leaves_its_slot_deletes_nothing(key):
+    """No error either: the saved row with the bad name must stay removable."""
+    store = _answer_everything()
+    await _provider().delete_secret(key)
+    assert store.call_count == 0

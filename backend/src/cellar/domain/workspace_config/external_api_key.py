@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -12,10 +13,34 @@ from cellar.domain.workspace_config.events import (
     ExternalApiKeyUpdated,
 )
 
-__all__ = ["ExternalApiKey", "ExternalApiKeyCreated", "ExternalApiKeyUpdated"]
+__all__ = [
+    "ExternalApiKey",
+    "ExternalApiKeyCreated",
+    "ExternalApiKeyUpdated",
+    "clean_key_name",
+    "same_key_name",
+]
 
 # Sentinel for "not provided" in update()
 UNSET = object()
+
+
+def clean_key_name(name: str) -> str:
+    """The key name without spaces around it; refused unless it is a plain name.
+
+    The key store turns the name into an address, so it must not hold path characters.
+    """
+    cleaned = name.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", cleaned):
+        raise ValidationError(
+            "API key name can only use letters, numbers, hyphens and underscores"
+        )
+    return cleaned
+
+
+def same_key_name(a: str, b: str) -> bool:
+    """Key stores ignore case and read a hyphen as an underscore, so such names share a secret."""
+    return a.replace("-", "_").upper() == b.replace("-", "_").upper()
 
 
 class ExternalApiKey(AggregateRoot):
@@ -76,6 +101,7 @@ class ExternalApiKey(AggregateRoot):
         """Create and validate a new ExternalApiKey metadata record."""
         if not key_name or not key_name.strip():
             raise ValidationError("key_name must not be empty")
+        key_name = clean_key_name(key_name)
         if not label or not label.strip():
             raise ValidationError("label must not be empty")
         if not key_prefix or not key_prefix.strip():
@@ -84,7 +110,7 @@ class ExternalApiKey(AggregateRoot):
         entry = cls(
             id=uuid.uuid4(),
             workspace_id=workspace_id,
-            key_name=key_name.strip(),
+            key_name=key_name,
             label=label.strip(),
             description=description.strip() if description else None,
             key_prefix=key_prefix.strip(),
@@ -95,7 +121,7 @@ class ExternalApiKey(AggregateRoot):
                 aggregate_id=entry.id,
                 aggregate_type="ExternalApiKey",
                 workspace_id=workspace_id,
-                key_name=key_name.strip(),
+                key_name=key_name,
             )
         )
         return entry

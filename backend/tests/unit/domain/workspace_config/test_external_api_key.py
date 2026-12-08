@@ -72,6 +72,27 @@ class TestExternalApiKeyCreate:
         assert key.description == "some desc"
         assert key.key_prefix == "abc1...xyz9"
 
+    @pytest.mark.parametrize("name", ["bioportal", "cdd_vault", "cdd-key", "CDD2"])
+    def test_plain_key_names_are_accepted(
+        self, ws_id: uuid.UUID, user_id: uuid.UUID, name: str
+    ) -> None:
+        key = ExternalApiKey.create(
+            workspace_id=ws_id, key_name=name, label="L", key_prefix="abc", created_by=user_id
+        )
+        assert key.key_name == name
+
+    @pytest.mark.parametrize(
+        "name",
+        ["x/../y", "a/b", "..", "a.b", "a:b", "a b", "a?b", "a%2fb", "a\\b", "cl\u00e9", "a\nb"],
+    )
+    def test_other_key_names_are_refused(
+        self, ws_id: uuid.UUID, user_id: uuid.UUID, name: str
+    ) -> None:
+        with pytest.raises(ValidationError, match="letters, numbers, hyphens and underscores"):
+            ExternalApiKey.create(
+                workspace_id=ws_id, key_name=name, label="L", key_prefix="abc", created_by=user_id
+            )
+
     def test_empty_key_name_raises(
         self, ws_id: uuid.UUID, user_id: uuid.UUID
     ) -> None:

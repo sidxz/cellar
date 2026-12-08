@@ -13,7 +13,7 @@ from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.shared.errors import ConflictError, DomainError
 from cellar.domain.shared.secret_provider import SecretProvider
-from cellar.domain.workspace_config.external_api_key import ExternalApiKey
+from cellar.domain.workspace_config.external_api_key import ExternalApiKey, same_key_name
 from cellar.domain.workspace_config.repository import ExternalApiKeyRepository
 
 
@@ -47,16 +47,14 @@ class CreateExternalApiKey:
 
         async with self._uow:
             # Check for duplicate key_name in this workspace
-            existing = await self._repo.find_by_key_name(
-                input.workspace_id, input.key_name.strip()
-            )
-            if existing is not None:
-                return Failure(
-                    ConflictError(
-                        f"API key with name '{input.key_name.strip()}' "
-                        "already exists in this workspace"
+            for existing in await self._repo.find_by_workspace(input.workspace_id):
+                if same_key_name(existing.key_name, input.key_name.strip()):
+                    return Failure(
+                        ConflictError(
+                            f"API key with name '{existing.key_name}' "
+                            "already exists in this workspace"
+                        )
                     )
-                )
 
             # Build display prefix (first 6 chars + "...")
             secret = input.secret_value.strip()
