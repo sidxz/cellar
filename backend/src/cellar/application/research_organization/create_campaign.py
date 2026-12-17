@@ -18,7 +18,7 @@ from cellar.application.shared.command import Command
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.research_organization.campaign import Campaign
-from cellar.domain.research_organization.campaign_management import CampaignManagement
+from cellar.domain.research_organization.management import Management
 from cellar.domain.research_organization.repository import CampaignRepository
 from cellar.domain.shared.errors import (
     DomainError,
@@ -98,7 +98,7 @@ class CreateCampaign:
             if wants_management:
                 try:
                     campaign.set_management(
-                        CampaignManagement(
+                        Management(
                             managed_by=input.acting_service or "",
                             url=input.managed_url or "",
                             label=input.managed_label or "",

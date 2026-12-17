@@ -9,13 +9,13 @@ from enum import Enum
 from typing import Protocol, runtime_checkable
 
 from cellar.domain.research_organization.campaign import Campaign
-from cellar.domain.research_organization.campaign_management import CampaignManagement
 from cellar.domain.research_organization.campaign_result import ResultNote
 from cellar.domain.research_organization.collection import Collection
 from cellar.domain.research_organization.collection_import_template import (
     CollectionImportTemplate,
 )
 from cellar.domain.research_organization.enums import CampaignStatus
+from cellar.domain.research_organization.management import Management
 from cellar.domain.research_organization.project import Project
 from cellar.domain.research_organization.project_membership import (
     ProjectMember,
@@ -269,7 +269,7 @@ class CampaignRepository(Protocol):
 
     async def find_management(
         self, workspace_id: uuid.UUID, campaign_id: uuid.UUID
-    ) -> CampaignManagement | None:
+    ) -> Management | None:
         """Who manages the campaign, read without loading it; None when unmanaged or missing."""
         ...
 

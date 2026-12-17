@@ -8,7 +8,6 @@ makes it. Curation (notes, stage overrides, a cell pick) stays open to everyone.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pytest
@@ -17,7 +16,7 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from cellar.domain.research_organization.campaign_management import CampaignManagement
+from cellar.domain.research_organization.management import Management
 from cellar.domain.shared.events import DomainEvent
 from cellar.infrastructure.messaging.audit_event_handler import AuditEventHandler
 from cellar.infrastructure.messaging.event_dispatcher import EventDispatcher
@@ -25,7 +24,6 @@ from cellar.infrastructure.persistence.sqlalchemy.research_organization.campaign
     SQLAlchemyCampaignRepository,
 )
 from cellar.infrastructure.persistence.unit_of_work import AsyncUnitOfWork
-from cellar.interface.dependencies._core import get_acting_service
 from tests.api.test_campaign_stage_runs_api import (
     Seeded,
     _add_runs,
@@ -36,7 +34,7 @@ from tests.api.test_campaign_stage_runs_api import (
     _stage,
 )
 
-DAIKON = CampaignManagement(
+DAIKON = Management(
     managed_by="daikon",
     url="http://localhost:3002/screens/S1?round=R1&add_protocol=primary",
     label="Daikon",
@@ -161,20 +159,6 @@ STRUCTURAL = [
     "remove-row",
     "bulk-remove-rows",
 ]
-
-
-@pytest.fixture
-def acting_as(api_app: FastAPI) -> Iterator:
-    """Make the next calls as a realm app (what a verified X-Service-Token yields)."""
-
-    def _as(service: str | None) -> None:
-        if service is None:
-            api_app.dependency_overrides.pop(get_acting_service, None)
-        else:
-            api_app.dependency_overrides[get_acting_service] = lambda: service
-
-    yield _as
-    api_app.dependency_overrides.pop(get_acting_service, None)
 
 
 async def _call(client: AsyncClient, method: str, path: str, body: dict | None):

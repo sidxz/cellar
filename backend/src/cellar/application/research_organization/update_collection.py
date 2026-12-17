@@ -15,6 +15,7 @@ from cellar.application.shared.sentinel import UNSET
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.research_organization.collection import Collection, CollectionVisibility
 from cellar.domain.research_organization.enums import CollectionType
+from cellar.domain.research_organization.management import CollectionManagedElsewhereError
 from cellar.domain.research_organization.repository import CollectionRepository
 from cellar.domain.shared.errors import DomainError, NotFoundError
 
@@ -28,6 +29,9 @@ class UpdateCollectionCommand(Command):
     project_id: uuid.UUID | object | None = UNSET
     visibility: str | object = UNSET
     type: str | object = UNSET
+    # The realm app making the call (verified X-Service-Token); a managed collection refuses
+    # everyone else.
+    acting_service: str | None = None
 
 
 class UpdateCollection:
@@ -53,6 +57,10 @@ class UpdateCollection:
             )
             if collection is None:
                 return Failure(NotFoundError("Collection", str(input.collection_id)))
+            try:
+                collection.ensure_writable_by(input.acting_service)
+            except CollectionManagedElsewhereError as e:
+                return Failure(e)
 
             # Build kwargs — only include fields that were provided.
             # UNSET = field omitted; an explicit null on a required field

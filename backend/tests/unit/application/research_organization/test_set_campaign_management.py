@@ -17,7 +17,7 @@ from cellar.application.research_organization.set_campaign_management import (
     SetCampaignManagementCommand,
 )
 from cellar.domain.research_organization.campaign import Campaign
-from cellar.domain.research_organization.campaign_management import CampaignManagement
+from cellar.domain.research_organization.management import Management
 from cellar.domain.shared.errors import (
     AuthorizationError,
     ConflictError,
@@ -43,7 +43,7 @@ def _campaign(workspace_id: uuid.UUID, *, managed_by: str | None = None) -> Camp
     )
     if managed_by is not None:
         c.set_management(
-            CampaignManagement(managed_by=managed_by, url=URL, label=managed_by.title()),
+            Management(managed_by=managed_by, url=URL, label=managed_by.title()),
             user_id=None,
         )
     c.clear_events()
@@ -87,7 +87,7 @@ class TestSetCampaignManagement:
         uc, saved = _set_uc(campaign)
         out = await uc(_mark(auth.workspace_id, campaign.id, "daikon"), auth=auth)
         assert isinstance(out, Success)
-        assert saved[0].management == CampaignManagement(
+        assert saved[0].management == Management(
             managed_by="daikon", url=URL, label="Daikon"
         )
 

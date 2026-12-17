@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterator, Mapping
 
 # Set duar env before any cellar imports — allows module-level get_duar() to succeed.
 # Must NOT use .env files (cross-contamination between DatabaseSettings and DuarSettings).
@@ -33,6 +33,7 @@ from cellar.infrastructure.persistence.settings import DatabaseSettings
 from cellar.interface.app import add_compression
 from cellar.interface.error_handlers import register_error_handlers
 from cellar.interface.dependencies import get_auth
+from cellar.interface.dependencies._core import get_acting_service
 from tests.fakes.fake_auth import FakeAuth
 
 # Single source of truth for the stubbed Duar org-directory entry —
@@ -289,6 +290,20 @@ async def api_app(
     container = app.state.container
     engine = container[AsyncEngine]
     await engine.dispose()
+
+
+@pytest.fixture
+def acting_as(api_app: FastAPI) -> Iterator:
+    """Make the next calls as a realm app (what a verified X-Service-Token yields)."""
+
+    def _as(service: str | None) -> None:
+        if service is None:
+            api_app.dependency_overrides.pop(get_acting_service, None)
+        else:
+            api_app.dependency_overrides[get_acting_service] = lambda: service
+
+    yield _as
+    api_app.dependency_overrides.pop(get_acting_service, None)
 
 
 @pytest.fixture

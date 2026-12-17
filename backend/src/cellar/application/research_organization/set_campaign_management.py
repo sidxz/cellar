@@ -16,7 +16,7 @@ from cellar.application.shared.command import Command
 from cellar.application.shared.event_dispatcher import EventDispatcherProtocol
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.research_organization.campaign import Campaign
-from cellar.domain.research_organization.campaign_management import CampaignManagement
+from cellar.domain.research_organization.management import Management
 from cellar.domain.research_organization.repository import CampaignRepository
 from cellar.domain.shared.errors import (
     AuthorizationError,
@@ -69,7 +69,7 @@ class SetCampaignManagement:
             if campaign is None:
                 return Failure(NotFoundError("Campaign", str(input.campaign_id)))
             try:
-                management = CampaignManagement(
+                management = Management(
                     managed_by=input.acting_service,
                     url=input.managed_url,
                     label=input.managed_label,

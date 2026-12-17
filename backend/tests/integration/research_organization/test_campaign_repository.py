@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from cellar.domain.research_organization.campaign import Campaign
 from cellar.domain.research_organization.campaign_channel import CampaignChannel
-from cellar.domain.research_organization.campaign_management import CampaignManagement
+from cellar.domain.research_organization.management import Management
 from cellar.domain.research_organization.campaign_measurement import (
     CampaignMeasurement,
 )
@@ -799,7 +799,7 @@ async def test_removing_a_stage_that_owns_columns_persists(
     assert tuple(left) == (0, 0, 0)
 
 
-_DAIKON = CampaignManagement(
+_DAIKON = Management(
     managed_by="daikon", url="http://localhost:3002/screens/S1?round=R1", label="Daikon"
 )
 

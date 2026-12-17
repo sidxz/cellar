@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -121,8 +122,20 @@ class CollectionModel(Base, EntityModelMixin, WorkspaceIdMixin, VersionMixin):
     derived_from_campaign_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), nullable=True
     )
+    # Migration 124 — the realm app that manages the collection (only it changes details or
+    # members); all three or none.
+    managed_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    managed_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    managed_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_collection_ws_name"),)
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name", name="uq_collection_ws_name"),
+        CheckConstraint(
+            "(managed_by IS NULL) = (managed_url IS NULL) "
+            "AND (managed_url IS NULL) = (managed_label IS NULL)",
+            name="ck_collections_managed_all_or_none",
+        ),
+    )
 
 
 class CollectionMoleculeModel(Base):

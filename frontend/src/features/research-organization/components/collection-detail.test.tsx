@@ -24,6 +24,12 @@ vi.mock("../hooks/use-collections", () => ({
 vi.mock("../hooks/use-collection-search", () => ({
   useCollectionSearch: (...args: unknown[]) => mockUseCollectionSearch(...args),
 }));
+vi.mock("../hooks/use-release-collection", () => ({
+  useReleaseCollection: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/shared/lib/app-config", () => ({
+  useAppConfig: () => ({ returnOrigins: [{ label: "DAIKON", origin: "http://localhost:3002" }] }),
+}));
 vi.mock("../hooks/use-collection-molecules", () => ({
   useRemoveMolecules: () => ({ mutateAsync: vi.fn() }),
 }));
@@ -91,7 +97,21 @@ const baseCollection = {
   molecule_count: 5,
   is_frozen: false,
   derived_from_campaign_id: null,
+  managed_by: null as string | null,
+  managed_url: null as string | null,
+  managed_label: null as string | null,
 };
+
+const DAIKON = {
+  managed_by: "daikon",
+  managed_url: "http://localhost:3002/hit-assessment/HA1",
+  managed_label: "DAIKON",
+};
+
+/** Open the "More" menu from the keyboard (jsdom has no PointerEvent for Radix). */
+function openMoreMenu() {
+  fireEvent.keyDown(screen.getByRole("button", { name: /more/i }), { key: "Enter" });
+}
 
 function renderWith(collection: typeof baseCollection) {
   mockUseCollection.mockReturnValue({ data: collection, isLoading: false });
@@ -134,5 +154,37 @@ describe("CollectionDetail frozen-collection gating", () => {
     const btn = screen.getByRole("button", { name: /^remove$/i });
     expect(btn).toBeDisabled();
     expect(btn).toHaveAttribute("title");
+  });
+});
+
+describe("CollectionDetail on a collection another app manages", () => {
+  it("says which app it is locked by and links there", () => {
+    renderWith({ ...baseCollection, ...DAIKON });
+    expect(screen.getByText("Locked by DAIKON")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open in DAIKON/ })).toHaveAttribute(
+      "href",
+      DAIKON.managed_url,
+    );
+  });
+
+  it("offers no add, remove, import, edit or delete", () => {
+    renderWith({ ...baseCollection, ...DAIKON });
+    expect(screen.queryByRole("button", { name: /add molecules/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("mock-select-m1"));
+    expect(screen.queryByRole("button", { name: /^remove$/i })).not.toBeInTheDocument();
+    openMoreMenu();
+    expect(screen.getByRole("menuitem", { name: /export sdf/i })).toBeInTheDocument();
+    for (const name of [/bulk import/i, /^edit$/i, /^delete$/i]) {
+      expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("keeps them on a collection ChemCellar manages", () => {
+    renderWith(baseCollection);
+    expect(screen.queryByText(/Locked by/)).not.toBeInTheDocument();
+    openMoreMenu();
+    for (const name of [/bulk import/i, /^edit$/i, /^delete$/i]) {
+      expect(screen.getByRole("menuitem", { name })).toBeInTheDocument();
+    }
   });
 });

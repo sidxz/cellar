@@ -5,15 +5,15 @@ import uuid
 import pytest
 
 from cellar.domain.research_organization.campaign import Campaign
-from cellar.domain.research_organization.campaign_management import (
+from cellar.domain.research_organization.events import CampaignManagementSet, CampaignReleased
+from cellar.domain.research_organization.management import (
     CampaignManagedElsewhereError,
-    CampaignManagement,
+    Management,
     ensure_writable_by,
 )
-from cellar.domain.research_organization.events import CampaignManagementSet, CampaignReleased
 from cellar.domain.shared.errors import ConflictError, DataLockedError, ValidationError
 
-DAIKON = CampaignManagement(
+DAIKON = Management(
     managed_by="daikon", url="http://localhost:3002/screens/S1?round=R1", label="Daikon"
 )
 
@@ -32,13 +32,13 @@ def _managed() -> Campaign:
 
 
 def test_unmanaged_campaign_is_writable_by_anyone():
-    ensure_writable_by(None, None)
-    ensure_writable_by(None, "daikon")
+    ensure_writable_by(None, None, CampaignManagedElsewhereError)
+    ensure_writable_by(None, "daikon", CampaignManagedElsewhereError)
     _campaign().ensure_writable_by(None)
 
 
 def test_managing_app_may_write():
-    ensure_writable_by(DAIKON, "daikon")
+    ensure_writable_by(DAIKON, "daikon", CampaignManagedElsewhereError)
     _managed().ensure_writable_by("daikon")
 
 
@@ -69,7 +69,7 @@ def test_others_are_refused_with_the_label_and_url(acting):
 )
 def test_management_validates_url_label_and_app(url, label, managed_by):
     with pytest.raises(ValidationError):
-        CampaignManagement(managed_by=managed_by, url=url, label=label)
+        Management(managed_by=managed_by, url=url, label=label)
 
 
 def test_set_management_registers_event():
@@ -88,14 +88,14 @@ def test_set_management_registers_event():
 
 def test_set_management_again_by_the_same_app_updates_it():
     c = _managed()
-    moved = CampaignManagement(managed_by="daikon", url="https://d.org/screens/S2", label="Daikon")
+    moved = Management(managed_by="daikon", url="https://d.org/screens/S2", label="Daikon")
     c.set_management(moved, user_id=uuid.uuid4())
     assert c.management == moved
 
 
 def test_set_management_by_another_app_conflicts():
     c = _managed()
-    other = CampaignManagement(managed_by="other-app", url="https://o.org/x", label="Other")
+    other = Management(managed_by="other-app", url="https://o.org/x", label="Other")
     with pytest.raises(ConflictError):
         c.set_management(other, user_id=uuid.uuid4())
     assert c.management == DAIKON

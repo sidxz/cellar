@@ -109,6 +109,7 @@ from cellar.application.research_organization.refresh_campaign_from_sources impo
     RefreshFromSources,
 )
 from cellar.application.research_organization.release_campaign import ReleaseCampaign
+from cellar.application.research_organization.release_collection import ReleaseCollection
 from cellar.application.research_organization.remove_campaign_channel import RemoveCampaignChannel
 from cellar.application.research_organization.remove_campaign_stage import RemoveCampaignStage
 from cellar.application.research_organization.remove_result_row import RemoveResultRow
@@ -128,6 +129,9 @@ from cellar.application.research_organization.set_campaign_management import (
     SetCampaignManagement,
 )
 from cellar.application.research_organization.set_cell_qc_verdicts import SetCellQcVerdicts
+from cellar.application.research_organization.set_collection_management import (
+    SetCollectionManagement,
+)
 from cellar.application.research_organization.set_result_notes import SetResultNotes
 from cellar.application.research_organization.set_stage_override import SetStageOverride
 from cellar.application.research_organization.supersede_campaign import (
@@ -347,8 +351,26 @@ def register_research_organization(container: Container) -> None:
             uow, SQLAlchemyCollectionRepository(uow), c[EventDispatcher], c[OrgDirectoryPort]
         )
 
+    def _set_collection_management(c: Container) -> SetCollectionManagement:
+        uow = AsyncUnitOfWork(c[async_sessionmaker])
+        return SetCollectionManagement(
+            uow=uow,
+            collection_repo=SQLAlchemyCollectionRepository(uow),
+            dispatcher=c[EventDispatcher],
+        )
+
+    def _release_collection(c: Container) -> ReleaseCollection:
+        uow = AsyncUnitOfWork(c[async_sessionmaker])
+        return ReleaseCollection(
+            uow=uow,
+            collection_repo=SQLAlchemyCollectionRepository(uow),
+            dispatcher=c[EventDispatcher],
+        )
+
     container.define(CreateCollection, _create_collection)
     container.define(ChangeCollectionOwner, _change_collection_owner)
+    container.define(SetCollectionManagement, _set_collection_management)
+    container.define(ReleaseCollection, _release_collection)
     container.define(ComposeCollections, _collection_cmd(ComposeCollections))
     container.define(UpdateCollection, _collection_cmd(UpdateCollection))
     container.define(DeleteCollection, _delete_collection)

@@ -17,6 +17,10 @@ from cellar.infrastructure.persistence.sqlalchemy._sql import uuid_array
 from cellar.infrastructure.persistence.sqlalchemy.base_repository import (
     SQLAlchemyRepository,
 )
+from cellar.infrastructure.persistence.sqlalchemy.research_organization.management_columns import (
+    management_columns,
+    management_from_columns,
+)
 from cellar.infrastructure.persistence.sqlalchemy.research_organization.models import (
     CollectionModel,
     CollectionMoleculeModel,
@@ -47,6 +51,9 @@ class SQLAlchemyCollectionRepository(SQLAlchemyRepository[Collection, Collection
             type=CollectionType(model.type),
             is_frozen=model.is_frozen,
             derived_from_campaign_id=model.derived_from_campaign_id,
+            management=management_from_columns(
+                model.managed_by, model.managed_url, model.managed_label
+            ),
             created_at=model.created_at,
             updated_at=model.updated_at,
             version=model.version,
@@ -72,6 +79,7 @@ class SQLAlchemyCollectionRepository(SQLAlchemyRepository[Collection, Collection
             type=aggregate.type.value,
             is_frozen=aggregate.is_frozen,
             derived_from_campaign_id=aggregate.derived_from_campaign_id,
+            **management_columns(aggregate.management),
             version=aggregate.version,
         )
 
@@ -84,6 +92,8 @@ class SQLAlchemyCollectionRepository(SQLAlchemyRepository[Collection, Collection
         model.type = aggregate.type.value
         model.is_frozen = aggregate.is_frozen
         model.derived_from_campaign_id = aggregate.derived_from_campaign_id
+        for column, value in management_columns(aggregate.management).items():
+            setattr(model, column, value)
 
     # ------------------------------------------------------------------
     # Workspace-scoped lookup (overrides base to include molecule_count)
