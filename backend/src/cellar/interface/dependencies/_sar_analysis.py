@@ -11,6 +11,7 @@ from cellar.application.sar_analysis.cancel_activity_projection import CancelAct
 from cellar.application.sar_analysis.cancel_decomposition_run import CancelDecompositionRun
 from cellar.application.sar_analysis.cancel_scaffold_tree_job import CancelScaffoldTreeJob
 from cellar.application.sar_analysis.cancel_umap_cluster_job import CancelUmapClusterJob
+from cellar.application.sar_analysis.compute_clusters import ComputeClusters
 from cellar.application.sar_analysis.compute_mcs import ComputeMcs
 from cellar.application.sar_analysis.decomposition_assignments import (
     FetchDecompositionAssignments,
@@ -35,6 +36,7 @@ __all__ = [
     "CancelDecompositionRunDep",
     "CancelScaffoldTreeJobDep",
     "CancelUmapClusterJobDep",
+    "ComputeClustersDep",
     "ComputeMcsDep",
     "FetchActivityHeatmapDep",
     "FetchDecompositionAssignmentsDep",
@@ -50,6 +52,7 @@ __all__ = [
     "StartUmapClusterJobDep",
 ]
 
+ComputeClustersDep = Annotated[ComputeClusters, Depends(_get_use_case(ComputeClusters))]
 ComputeMcsDep = Annotated[ComputeMcs, Depends(_get_use_case(ComputeMcs))]
 
 StartActivityProjectionDep = Annotated[

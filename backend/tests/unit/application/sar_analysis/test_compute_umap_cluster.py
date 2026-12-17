@@ -15,6 +15,8 @@ from cellar.application.sar_analysis.compute_umap_cluster import (
     ComputeUmapClusterInput,
 )
 
+WORKSPACE_ID = uuid4()
+
 
 @dataclass
 class _FakeFp:
@@ -25,7 +27,8 @@ class _FakeFingerprintLoader:
     def __init__(self, items: dict[UUID, _FakeFp]) -> None:
         self._items = items
 
-    async def load_morgan(self, ids: Iterable[UUID]) -> dict[UUID, object]:
+    async def load_morgan(self, ids: Iterable[UUID], *, workspace_id: UUID) -> dict[UUID, object]:
+        self.loaded_for_workspace = workspace_id
         return {i: self._items[i] for i in ids if i in self._items}
 
 
@@ -61,6 +64,7 @@ async def test_compute_returns_full_result_payload() -> None:
             molecule_ids=ids,
             picker="maxmin",
             picker_params={"n": 5},
+            workspace_id=WORKSPACE_ID,
         )
     )
     assert len(out.points) == 12
@@ -84,6 +88,7 @@ async def test_compute_uses_butina_medoids_when_picker_butina() -> None:
             molecule_ids=ids,
             picker="butina",
             picker_params={"threshold": 0.4},
+            workspace_id=WORKSPACE_ID,
         )
     )
     # With our fake butina, 1 cluster -> 1 medoid.
@@ -106,6 +111,7 @@ async def test_compute_skips_missing_fingerprints() -> None:
             molecule_ids=ids,
             picker="maxmin",
             picker_params={"n": 2},
+            workspace_id=WORKSPACE_ID,
         )
     )
     assert len(out.points) == 3

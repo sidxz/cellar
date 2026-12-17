@@ -64,6 +64,7 @@ class RunUmapCluster:
                     molecule_ids=molecule_ids,
                     picker=picker,
                     picker_params=picker_params,
+                    workspace_id=workspace_id,
                 )
             )
 

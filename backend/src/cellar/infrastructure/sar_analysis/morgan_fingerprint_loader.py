@@ -5,8 +5,8 @@ written by ``MorganAlgorithm.compute_bytes``.  Conversion back uses RDKit's
 ``CreateFromBitString`` (the inverse of the generator's ``ToBitString() → packed bytes``).
 The bit-vector size must match the generator: 2048 (radius=2 ECFP4).
 
-Molecules with ``fp_morgan IS NULL`` are silently skipped; the caller
-(``ComputeUmapCluster``) collects them in ``skipped_molecule_ids``.
+Molecules outside the caller's workspace, and those with ``fp_morgan IS NULL``, are
+silently skipped; the caller collects them in ``skipped_molecule_ids``.
 """
 
 from __future__ import annotations
@@ -41,9 +41,13 @@ class MorganFingerprintLoader:
     """Loads Morgan fingerprints from the persistence layer.
 
     Uses a lean projection (id + fp_morgan) to avoid loading full molecule
-    aggregates.  No workspace filter is applied because the molecule IDs
-    are already workspace-scoped by the time they reach this loader (they
-    originate from a workspace-authenticated collection or search result).
+    aggregates.
+
+    The workspace filter is this loader's own: its callers reach it from the
+    ``molecule_ids`` request body of ``/sar/umap-cluster`` and ``/sar/clusters``,
+    where the ids are the caller's claim and nothing has checked them. (The
+    ``collection_id`` path does arrive scoped, through ``ListCollectionMolecules``
+    — but the loader cannot tell the two apart, so it scopes both.)
 
     A fresh session is created per ``load_morgan`` call from the
     ``async_sessionmaker`` — same resource lifecycle as the other lean
@@ -53,11 +57,14 @@ class MorganFingerprintLoader:
     def __init__(self, *, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
-    async def load_morgan(self, ids: Iterable[UUID]) -> dict[UUID, ExplicitBitVect]:
+    async def load_morgan(
+        self, ids: Iterable[UUID], *, workspace_id: UUID
+    ) -> dict[UUID, ExplicitBitVect]:
         """Return a mapping of molecule_id -> ExplicitBitVect for all ids that have a FP.
 
-        Molecules with ``fp_morgan IS NULL`` are omitted from the result so the
-        caller can collect them as ``skipped_molecule_ids``.
+        Molecules outside ``workspace_id``, and those with ``fp_morgan IS NULL``,
+        are omitted from the result so the caller can collect them as
+        ``skipped_molecule_ids``.
         """
         id_list = list(ids)
         if not id_list:
@@ -65,6 +72,7 @@ class MorganFingerprintLoader:
 
         stmt = select(MoleculeModel.id, MoleculeModel.fp_morgan).where(
             MoleculeModel.id.in_(id_list),
+            MoleculeModel.workspace_id == workspace_id,
             MoleculeModel.fp_morgan.isnot(None),
         )
 

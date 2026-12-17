@@ -5,17 +5,21 @@ from __future__ import annotations
 from rdkit import DataStructs
 from rdkit.ML.Cluster import Butina
 
+from cellar.domain.sar_analysis.cluster_types import DEFAULT_CLUSTER_THRESHOLD
+
 
 class ButinaClusterer:
     """Threshold-based clustering on Tanimoto distance.
 
     Returns:
         clusters: list[int] of length n, mapping compound index -> cluster id.
-        medoid_indices: list[int] of length cluster_count, first member of each cluster
-            (RDKit Butina returns clusters as tuples where index 0 is the cluster centroid).
+        medoid_indices: list[int] of length cluster_count, the centroid of each cluster
+            (RDKit Butina returns each cluster as a tuple whose index 0 is its centroid:
+            the member with the most neighbours within the threshold — NOT the member
+            with the smallest summed distance, and NOT the lowest index).
     """
 
-    def __init__(self, *, threshold: float = 0.4) -> None:
+    def __init__(self, *, threshold: float = DEFAULT_CLUSTER_THRESHOLD) -> None:
         self._default_threshold = threshold
 
     def cluster(

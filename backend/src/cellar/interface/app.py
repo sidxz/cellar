@@ -409,6 +409,10 @@ def create_app() -> FastAPI:
 
     app.include_router(umap_cluster_router)
 
+    from cellar.interface.routes.clusters import router as clusters_router
+
+    app.include_router(clusters_router)
+
     from cellar.interface.routes.mcs import router as mcs_router
 
     app.include_router(mcs_router)
