@@ -24,6 +24,7 @@ from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.research_organization.collection import Collection, CollectionVisibility
 from cellar.domain.research_organization.enums import CollectionType
 from cellar.domain.research_organization.events import CollectionMembersChanged
+from cellar.domain.research_organization.management import Management
 from cellar.domain.research_organization.repository import CollectionRepository
 from cellar.domain.shared.errors import DomainError, ValidationError
 
@@ -40,6 +41,10 @@ class CreateCollectionCommand(Command):
     visibility: str = "private"
     type: str = "generic"
     molecule_ids: tuple[uuid.UUID, ...] = ()
+    # Sent by the managing app with its token: the collection is managed from creation.
+    acting_service: str | None = None
+    managed_url: str | None = None
+    managed_label: str | None = None
 
 
 class CreateCollection:
@@ -62,6 +67,15 @@ class CreateCollection:
     ) -> Result[Collection, DomainError]:
         require_editor(auth)
         require_same_workspace(auth, input.workspace_id)
+
+        wants_management = input.managed_url is not None or input.managed_label is not None
+        if wants_management and input.acting_service is None:
+            return Failure(
+                ValidationError(
+                    "managed_url and managed_label come from the managing app, with its "
+                    "X-Service-Token"
+                )
+            )
 
         creator_org_id = auth.org_id if auth else None
         if (
@@ -96,6 +110,18 @@ class CreateCollection:
                 visibility=CollectionVisibility(input.visibility),
                 type=CollectionType(input.type),
             )
+            if wants_management:
+                try:
+                    collection.set_management(
+                        Management(
+                            managed_by=input.acting_service or "",
+                            url=input.managed_url or "",
+                            label=input.managed_label or "",
+                        ),
+                        user_id=input.created_by,
+                    )
+                except ValidationError as e:
+                    return Failure(e)
             await self._repo.save(collection)
             if molecule_ids:
                 await self._repo.add_molecules(input.workspace_id, collection.id, molecule_ids)

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from returns.result import Failure
 
-from cellar.domain.research_organization.campaign_management import (
+from cellar.domain.research_organization.management import (
     CampaignManagedElsewhereError,
-    CampaignManagement,
+    Management,
     ensure_writable_by,
 )
 
 
 def managed_elsewhere(
-    management: CampaignManagement | None, acting_service: str | None
+    management: Management | None, acting_service: str | None
 ) -> Failure[CampaignManagedElsewhereError] | None:
     """A Failure when the campaign is managed by an app other than the caller, else None.
 
@@ -21,7 +21,7 @@ def managed_elsewhere(
     exactly as on an unmanaged campaign, and everyone else is told where to go.
     """
     try:
-        ensure_writable_by(management, acting_service)
+        ensure_writable_by(management, acting_service, CampaignManagedElsewhereError)
     except CampaignManagedElsewhereError as exc:
         return Failure(exc)
     return None

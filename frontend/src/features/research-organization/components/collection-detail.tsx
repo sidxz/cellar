@@ -5,6 +5,7 @@ import { TagTable } from "@/features/tagging/components/tag-table";
 import { AdminDeleteButton } from "@/shared/components/admin-delete-button";
 import { ConfirmDeleteDialog } from "@/shared/components/confirm-delete-dialog";
 import { DetailShell } from "@/shared/components/detail-shell";
+import { ManagedByBanner } from "@/shared/components/managed-by-banner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,6 +37,7 @@ import { useCollectionSearch } from "../hooks/use-collection-search";
 import { useCollection, useDeleteCollection } from "../hooks/use-collections";
 import { useProject, useProjects } from "../hooks/use-projects";
 import { useProtocolTestCounts } from "../hooks/use-protocol-test-counts";
+import { useReleaseCollection } from "../hooks/use-release-collection";
 import { useViewMode } from "../lib/use-view-mode";
 import type { ViewMode } from "../lib/use-view-mode";
 import { AddMoleculesDialog } from "./add-molecules-dialog";
@@ -64,6 +66,7 @@ export function CollectionDetail({ collectionId }: CollectionDetailProps) {
   const search = useCollectionSearch(collectionId);
   const deleteMutation = useDeleteCollection();
   const removeMutation = useRemoveMolecules(collectionId);
+  const release = useReleaseCollection();
   const { mode, setMode } = useViewMode("cards");
 
   const [editOpen, setEditOpen] = useState(false);
@@ -122,24 +125,29 @@ export function CollectionDetail({ collectionId }: CollectionDetailProps) {
   };
 
   const isFrozen = query.data?.is_frozen ?? false;
+  // Another app (e.g. DAIKON) keeps this collection: its members and details change there,
+  // so the actions that would change them are not offered (the banner says why).
+  const isManaged = Boolean(query.data?.managed_by);
 
   const selectionToolbar = useMemo(() => {
     if (selectedIds.size === 0) return null;
     return (
       <>
         <span className="text-xs text-muted-foreground">{selectedIds.size} selected</span>
-        <Button
-          size="sm"
-          variant="destructive"
-          onClick={() => setRemoveOpen(true)}
-          disabled={isFrozen}
-          title={isFrozen ? FROZEN_TOOLTIP : undefined}
-        >
-          Remove
-        </Button>
+        {!isManaged && (
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => setRemoveOpen(true)}
+            disabled={isFrozen}
+            title={isFrozen ? FROZEN_TOOLTIP : undefined}
+          >
+            Remove
+          </Button>
+        )}
       </>
     );
-  }, [selectedIds.size, isFrozen]);
+  }, [selectedIds.size, isFrozen, isManaged]);
 
   return (
     <>
@@ -151,15 +159,17 @@ export function CollectionDetail({ collectionId }: CollectionDetailProps) {
           <>
             {/* Frequent action stays primary; the rest collapse into "More",
                 and the admin hard-delete into a separate Danger zone menu. */}
-            <Button
-              size="sm"
-              onClick={() => setAddMolOpen(true)}
-              disabled={isFrozen}
-              title={isFrozen ? FROZEN_TOOLTIP : undefined}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add Molecules
-            </Button>
+            {!isManaged && (
+              <Button
+                size="sm"
+                onClick={() => setAddMolOpen(true)}
+                disabled={isFrozen}
+                title={isFrozen ? FROZEN_TOOLTIP : undefined}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add Molecules
+              </Button>
+            )}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -169,29 +179,37 @@ export function CollectionDetail({ collectionId }: CollectionDetailProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem
-                  disabled={isFrozen}
-                  onClick={() => router.push(`/collections/${collectionId}/import`)}
-                >
-                  <Upload className="mr-2 h-4 w-4" />
-                  Bulk import
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setEditOpen(true)}>
-                  <Pencil className="mr-2 h-4 w-4" />
-                  Edit
-                </DropdownMenuItem>
+                {!isManaged && (
+                  <>
+                    <DropdownMenuItem
+                      disabled={isFrozen}
+                      onClick={() => router.push(`/collections/${collectionId}/import`)}
+                    >
+                      <Upload className="mr-2 h-4 w-4" />
+                      Bulk import
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setEditOpen(true)}>
+                      <Pencil className="mr-2 h-4 w-4" />
+                      Edit
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuItem disabled={!molecules.length} onClick={handleExportSdf}>
                   <Download className="mr-2 h-4 w-4" />
                   Export SDF
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Delete
-                </DropdownMenuItem>
+                {!isManaged && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive"
+                      onClick={() => setDeleteOpen(true)}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Delete
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -226,6 +244,19 @@ export function CollectionDetail({ collectionId }: CollectionDetailProps) {
       >
         {(collection) => (
           <div className="flex flex-col gap-4">
+            {collection.managed_by && (
+              <ManagedByBanner
+                managed={collection}
+                releaseDescription={(label) =>
+                  `ChemCellar manages the collection again: anyone who can edit it can rename it and add or remove its compounds here, and ${label} no longer can. The reason is recorded.`
+                }
+                releasePlaceholder="e.g. the hit assessment was closed in DAIKON"
+                onRelease={(reason, done) =>
+                  release.mutate({ collectionId: collection.id, reason }, { onSuccess: done })
+                }
+                releasing={release.isPending}
+              />
+            )}
             <CollectionHeader
               collection={{
                 id: collection.id,

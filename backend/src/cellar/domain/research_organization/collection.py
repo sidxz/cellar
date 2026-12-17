@@ -6,9 +6,19 @@ import uuid
 from datetime import UTC, datetime
 
 from cellar.domain.research_organization.enums import CollectionType, CollectionVisibility
-from cellar.domain.research_organization.events import CollectionCreated, CollectionOwnerChanged
+from cellar.domain.research_organization.events import (
+    CollectionCreated,
+    CollectionManagementSet,
+    CollectionOwnerChanged,
+    CollectionReleased,
+)
+from cellar.domain.research_organization.management import (
+    CollectionManagedElsewhereError,
+    Management,
+    ensure_writable_by,
+)
 from cellar.domain.shared.entity import AggregateRoot
-from cellar.domain.shared.errors import CollectionFrozenError, ValidationError
+from cellar.domain.shared.errors import CollectionFrozenError, ConflictError, ValidationError
 
 
 class Collection(AggregateRoot):
@@ -19,6 +29,11 @@ class Collection(AggregateRoot):
 
     Invariants:
     - Name must be non-empty (stripped).
+
+    Frozen and managed are independent. Frozen (a closed campaign published it) refuses
+    everyone, forever. Managed (another app, e.g. DAIKON, keeps it) refuses everyone but that
+    app, until an admin releases it. The use cases check management; the freeze is checked in
+    ``update()`` and in the repository's membership writes.
     """
 
     def __init__(
@@ -37,6 +52,7 @@ class Collection(AggregateRoot):
         type: CollectionType = CollectionType.GENERIC,
         is_frozen: bool = False,
         derived_from_campaign_id: uuid.UUID | None = None,
+        management: Management | None = None,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
         version: int = 1,
@@ -57,6 +73,7 @@ class Collection(AggregateRoot):
         self.type = type
         self.is_frozen = is_frozen
         self.derived_from_campaign_id = derived_from_campaign_id
+        self.management = management
 
     @classmethod
     def create(
@@ -157,3 +174,48 @@ class Collection(AggregateRoot):
         self.is_frozen = True
         self.derived_from_campaign_id = derived_from_campaign_id
         self.updated_at = datetime.now(UTC)
+
+    # ----- managed by another app -----
+
+    def ensure_writable_by(self, acting_service: str | None) -> None:
+        """Refuse a change to details or members unless the caller manages the collection."""
+        ensure_writable_by(self.management, acting_service, CollectionManagedElsewhereError)
+
+    def set_management(self, management: Management, *, user_id: uuid.UUID | None) -> None:
+        """Hand the collection to the app that manages it (that app again: where it lives)."""
+        if self.management is not None and self.management.managed_by != management.managed_by:
+            raise ConflictError(f"This collection is already managed in {self.management.label}")
+        self.management = management
+        self.updated_at = datetime.now(UTC)
+        self.register_event(
+            CollectionManagementSet(
+                aggregate_id=self.id,
+                aggregate_type="Collection",
+                workspace_id=self.workspace_id,
+                managed_by=management.managed_by,
+                url=management.url,
+                label=management.label,
+                set_by=user_id,
+            )
+        )
+
+    def release_management(self, *, reason: str, user_id: uuid.UUID | None) -> None:
+        """Give a managed collection back to ChemCellar (an admin's call, with a reason)."""
+        if not reason or not reason.strip():
+            raise ValidationError("Releasing a collection needs a reason")
+        if self.management is None:
+            raise ConflictError("This collection is not managed by another app")
+        previous = self.management
+        self.management = None
+        self.updated_at = datetime.now(UTC)
+        self.register_event(
+            CollectionReleased(
+                aggregate_id=self.id,
+                aggregate_type="Collection",
+                workspace_id=self.workspace_id,
+                previous_managed_by=previous.managed_by,
+                previous_label=previous.label,
+                reason=reason.strip(),
+                released_by=user_id,
+            )
+        )

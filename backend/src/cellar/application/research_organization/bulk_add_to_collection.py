@@ -32,6 +32,7 @@ from cellar.domain.research_organization.bulk_add_types import (
     RowOutcome,
     RowStatus,
 )
+from cellar.domain.research_organization.management import CollectionManagedElsewhereError
 from cellar.domain.research_organization.repository import (
     CollectionImportTemplateRepository,
     CollectionRepository,
@@ -58,6 +59,9 @@ class BulkAddToCollectionCommand(Command):
     # expired), the use case reuses the cached outcomes and skips the
     # resolver entirely. Cuts chemist wait time in half on large imports.
     preview_id: uuid.UUID | None = None
+    # The realm app making the call (verified X-Service-Token); a managed collection refuses
+    # everyone else.
+    acting_service: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -124,6 +128,12 @@ class BulkAddToCollection:
             )
             if collection is None:
                 return Failure(NotFoundError("Collection", str(input.collection_id)))
+            # A dry run writes nothing, so a managed collection previews for anyone.
+            if not input.dry_run:
+                try:
+                    collection.ensure_writable_by(input.acting_service)
+                except CollectionManagedElsewhereError as e:
+                    return Failure(e)
 
             # Commit-with-preview_id fast path: reuse cached outcomes from a
             # prior dry_run, skipping the resolver entirely. Falls through to

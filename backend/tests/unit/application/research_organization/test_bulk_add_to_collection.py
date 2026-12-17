@@ -22,6 +22,7 @@ from cellar.domain.research_organization.bulk_add_types import (
     BulkAddRow,
     RowStatus,
 )
+from cellar.domain.research_organization.collection import Collection
 from cellar.domain.research_organization.collection_import_template import (
     CollectionImportTemplate,
 )
@@ -57,7 +58,9 @@ class FakeCollectionRepo:
     collection_exists: bool = True
 
     async def find_by_id_in_workspace(self, ws, cid):
-        return object() if self.collection_exists else None
+        if not self.collection_exists:
+            return None
+        return Collection(id=cid, workspace_id=ws, name="Hits", created_by=uuid.uuid4())
 
     async def add_molecules(self, ws, cid, ids):
         new = [i for i in ids if i not in self.members]

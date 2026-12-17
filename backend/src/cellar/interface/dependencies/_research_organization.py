@@ -102,6 +102,7 @@ from cellar.application.research_organization.refresh_campaign_from_sources impo
     RefreshFromSources,
 )
 from cellar.application.research_organization.release_campaign import ReleaseCampaign
+from cellar.application.research_organization.release_collection import ReleaseCollection
 from cellar.application.research_organization.remove_campaign_channel import RemoveCampaignChannel
 from cellar.application.research_organization.remove_campaign_stage import RemoveCampaignStage
 from cellar.application.research_organization.remove_result_row import RemoveResultRow
@@ -118,6 +119,9 @@ from cellar.application.research_organization.set_campaign_management import (
     SetCampaignManagement,
 )
 from cellar.application.research_organization.set_cell_qc_verdicts import SetCellQcVerdicts
+from cellar.application.research_organization.set_collection_management import (
+    SetCollectionManagement,
+)
 from cellar.application.research_organization.set_result_notes import SetResultNotes
 from cellar.application.research_organization.set_stage_override import SetStageOverride
 from cellar.application.research_organization.supersede_campaign import (
@@ -208,6 +212,7 @@ __all__ = [
     "RecomputeChannelDep",
     "RefreshFromSourcesDep",
     "ReleaseCampaignDep",
+    "ReleaseCollectionDep",
     "RemoveCampaignChannelDep",
     "RemoveCampaignCollectionDep",
     "RemoveCampaignStageDep",
@@ -219,6 +224,7 @@ __all__ = [
     "ReopenCampaignDep",
     "SetCampaignManagementDep",
     "SetCellQcVerdictsDep",
+    "SetCollectionManagementDep",
     "SetResultNotesDep",
     "SetStageOverrideDep",
     "SupersedeCampaignDep",
@@ -397,6 +403,10 @@ RefreshFromSourcesDep = Annotated[RefreshFromSources, Depends(_get_use_case(Refr
 CloseCampaignDep = Annotated[CloseCampaign, Depends(_get_use_case(CloseCampaign))]
 ReopenCampaignDep = Annotated[ReopenCampaign, Depends(_get_use_case(ReopenCampaign))]
 ReleaseCampaignDep = Annotated[ReleaseCampaign, Depends(_get_use_case(ReleaseCampaign))]
+ReleaseCollectionDep = Annotated[ReleaseCollection, Depends(_get_use_case(ReleaseCollection))]
+SetCollectionManagementDep = Annotated[
+    SetCollectionManagement, Depends(_get_use_case(SetCollectionManagement))
+]
 SetCampaignManagementDep = Annotated[
     SetCampaignManagement, Depends(_get_use_case(SetCampaignManagement))
 ]

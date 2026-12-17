@@ -18,10 +18,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from cellar.domain.research_organization.campaign_channel import CampaignChannel
-from cellar.domain.research_organization.campaign_management import (
-    CampaignManagement,
-    ensure_writable_by,
-)
 from cellar.domain.research_organization.campaign_measurement import ND_UNIT_PLACEHOLDER
 from cellar.domain.research_organization.campaign_result import CampaignResult
 from cellar.domain.research_organization.campaign_stage import (
@@ -39,6 +35,11 @@ from cellar.domain.research_organization.events import (
     CampaignReleased,
     CampaignReopened,
     CampaignSuperseded,
+)
+from cellar.domain.research_organization.management import (
+    CampaignManagedElsewhereError,
+    Management,
+    ensure_writable_by,
 )
 from cellar.domain.research_organization.source_ref import SeedRun
 from cellar.domain.shared.entity import AggregateRoot
@@ -79,7 +80,7 @@ class Campaign(AggregateRoot):
         stages: list[CampaignStage] | None = None,
         close_note: str | None = None,
         seed_runs: list[SeedRun] | None = None,
-        management: CampaignManagement | None = None,
+        management: Management | None = None,
     ) -> None:
         super().__init__(id=id, created_at=created_at, updated_at=updated_at, version=version)
         if not name or not name.strip():
@@ -463,9 +464,9 @@ class Campaign(AggregateRoot):
 
     def ensure_writable_by(self, acting_service: str | None) -> None:
         """Refuse a lifecycle or structural change unless the caller manages the campaign."""
-        ensure_writable_by(self.management, acting_service)
+        ensure_writable_by(self.management, acting_service, CampaignManagedElsewhereError)
 
-    def set_management(self, management: CampaignManagement, *, user_id: uuid.UUID | None) -> None:
+    def set_management(self, management: Management, *, user_id: uuid.UUID | None) -> None:
         """Hand the campaign to the app that manages it (that app again: update where it lives)."""
         if self.management is not None and self.management.managed_by != management.managed_by:
             raise ConflictError(f"This campaign is already managed in {self.management.label}")

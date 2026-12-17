@@ -27,6 +27,12 @@ from cellar.application.research_organization.get_collection import (
     GetCollectionQuery,
     ListCollectionsQuery,
 )
+from cellar.application.research_organization.release_collection import (
+    ReleaseCollectionCommand,
+)
+from cellar.application.research_organization.set_collection_management import (
+    SetCollectionManagementCommand,
+)
 from cellar.application.research_organization.update_collection import UpdateCollectionCommand
 from cellar.application.shared.change_owner import ChangeOwnerCommand
 from cellar.application.shared.molecule_resolver import MoleculeReference, RefType
@@ -35,6 +41,7 @@ from cellar.domain.research_organization.bulk_add_types import BulkAddRow
 from cellar.domain.research_organization.collection import Collection
 from cellar.domain.research_organization.enums import CollectionType
 from cellar.interface.dependencies import (
+    ActingServiceDep,
     AddMoleculesToCollectionDep,
     AuthDep,
     BulkAddToCollectionDep,
@@ -46,7 +53,9 @@ from cellar.interface.dependencies import (
     ListCollectionMoleculesDep,
     ListCollectionsDep,
     ListPlateGroupsForCollectionDep,
+    ReleaseCollectionDep,
     RemoveMoleculesFromCollectionDep,
+    SetCollectionManagementDep,
     UpdateCollectionDep,
 )
 from cellar.interface.error_handlers import result_to_response
@@ -74,6 +83,11 @@ class CollectionResponse(BaseModel):
     type: str
     is_frozen: bool = False
     derived_from_campaign_id: uuid.UUID | None = None
+    # The realm app that manages the collection (only it changes details or members); all
+    # three null when ChemCellar does.
+    managed_by: str | None = None
+    managed_url: str | None = None
+    managed_label: str | None = None
     version: int
 
     @classmethod
@@ -92,6 +106,9 @@ class CollectionResponse(BaseModel):
             type=coll.type.value,
             is_frozen=coll.is_frozen,
             derived_from_campaign_id=coll.derived_from_campaign_id,
+            managed_by=coll.management.managed_by if coll.management else None,
+            managed_url=coll.management.url if coll.management else None,
+            managed_label=coll.management.label if coll.management else None,
             version=coll.version,
         )
 
@@ -106,6 +123,10 @@ class CreateCollectionBody(BaseModel):
     type: CollectionType = CollectionType.GENERIC
     # Seed members in the same transaction; every id must be in the workspace.
     molecule_ids: list[uuid.UUID] | None = None
+    # Sent by the managing app, with its X-Service-Token: the collection is managed from
+    # creation. Refused (422) without that token.
+    managed_url: str | None = None
+    managed_label: str | None = None
 
 
 class UpdateCollectionBody(BaseModel):
@@ -264,6 +285,7 @@ async def create_collection(
     body: CreateCollectionBody,
     auth: AuthDep,
     use_case: CreateCollectionDep,
+    acting: ActingServiceDep,
 ) -> CollectionResponse:
     command = CreateCollectionCommand(
         workspace_id=auth.workspace_id,
@@ -275,6 +297,9 @@ async def create_collection(
         visibility=body.visibility,
         type=body.type.value,
         molecule_ids=tuple(body.molecule_ids or ()),
+        acting_service=acting,
+        managed_url=body.managed_url,
+        managed_label=body.managed_label,
     )
     collection = result_to_response(await use_case(command, auth=auth))
     return CollectionResponse.from_domain(collection)
@@ -286,6 +311,7 @@ async def update_collection(
     body: UpdateCollectionBody,
     auth: AuthDep,
     use_case: UpdateCollectionDep,
+    acting: ActingServiceDep,
 ) -> CollectionResponse:
     provided = body.model_fields_set
     command = UpdateCollectionCommand(
@@ -296,6 +322,7 @@ async def update_collection(
         project_id=body.project_id if "project_id" in provided else UNSET,
         visibility=body.visibility if "visibility" in provided else UNSET,
         type=body.type.value if "type" in provided else UNSET,
+        acting_service=acting,
     )
     collection = result_to_response(await use_case(command, auth=auth))
     return CollectionResponse.from_domain(collection)
@@ -324,9 +351,68 @@ async def delete_collection(
     collection_id: uuid.UUID,
     auth: AuthDep,
     use_case: DeleteCollectionDep,
+    acting: ActingServiceDep,
 ) -> None:
-    command = DeleteCollectionCommand(workspace_id=auth.workspace_id, collection_id=collection_id)
+    command = DeleteCollectionCommand(
+        workspace_id=auth.workspace_id, collection_id=collection_id, acting_service=acting
+    )
     result_to_response(await use_case(command, auth=auth))
+
+
+class SetCollectionManagementBody(BaseModel):
+    """Sent by the managing app: where the collection lives there, and what to call that app."""
+
+    managed_url: str
+    managed_label: str
+
+    model_config = {"extra": "forbid"}
+
+
+class ReleaseCollectionBody(BaseModel):
+    reason: str
+
+    model_config = {"extra": "forbid"}
+
+
+@router.put("/{collection_id}/managed-by", response_model=CollectionResponse)
+async def set_collection_management(
+    collection_id: uuid.UUID,
+    body: SetCollectionManagementBody,
+    auth: AuthDep,
+    use_case: SetCollectionManagementDep,
+    acting: ActingServiceDep,
+) -> CollectionResponse:
+    """The app making the call (its X-Service-Token) manages this collection from now on.
+
+    Only that app then changes the collection's details and members; calling again updates
+    where the collection lives there.
+    """
+    command = SetCollectionManagementCommand(
+        workspace_id=auth.workspace_id,
+        collection_id=collection_id,
+        managed_url=body.managed_url,
+        managed_label=body.managed_label,
+        acting_service=acting,
+        user_id=auth.user_id,
+    )
+    return CollectionResponse.from_domain(result_to_response(await use_case(command, auth=auth)))
+
+
+@router.post("/{collection_id}/release", response_model=CollectionResponse)
+async def release_collection(
+    collection_id: uuid.UUID,
+    body: ReleaseCollectionBody,
+    auth: AuthDep,
+    use_case: ReleaseCollectionDep,
+) -> CollectionResponse:
+    """A workspace admin gives a managed collection back to ChemCellar, with a reason."""
+    command = ReleaseCollectionCommand(
+        workspace_id=auth.workspace_id,
+        collection_id=collection_id,
+        user_id=auth.user_id,
+        reason=body.reason,
+    )
+    return CollectionResponse.from_domain(result_to_response(await use_case(command, auth=auth)))
 
 
 @router.post(
@@ -339,6 +425,7 @@ async def add_molecules_to_collection(
     body: AddMoleculesBody,
     auth: AuthDep,
     use_case: AddMoleculesToCollectionDep,
+    acting: ActingServiceDep,
 ) -> MembershipResultResponse:
     refs = [
         MoleculeReference(value=r.value, ref_type=RefType(r.ref_type)) for r in body.references
@@ -348,6 +435,7 @@ async def add_molecules_to_collection(
         collection_id=collection_id,
         refs=refs,
         added_by=auth.user_id,
+        acting_service=acting,
     )
     result = result_to_response(await use_case(command, auth=auth))
     return MembershipResultResponse(
@@ -368,11 +456,13 @@ async def remove_molecules_from_collection(
     body: RemoveMoleculesBody,
     auth: AuthDep,
     use_case: RemoveMoleculesFromCollectionDep,
+    acting: ActingServiceDep,
 ) -> dict[str, int]:
     command = RemoveMoleculesFromCollectionCommand(
         workspace_id=auth.workspace_id,
         collection_id=collection_id,
         molecule_ids=body.molecule_ids,
+        acting_service=acting,
     )
     removed_count = result_to_response(await use_case(command, auth=auth))
     return {"removed_count": removed_count}
@@ -420,7 +510,7 @@ async def preview_bulk_add_to_collection(
     auth: AuthDep,
     use_case: BulkAddToCollectionDep,
 ) -> BulkAddResponse:
-    return await _run_bulk(collection_id, body, auth, use_case, dry_run=True)
+    return await _run_bulk(collection_id, body, auth, use_case, dry_run=True, acting=None)
 
 
 @router.post(
@@ -432,8 +522,9 @@ async def bulk_add_to_collection(
     body: BulkAddRequestBody,
     auth: AuthDep,
     use_case: BulkAddToCollectionDep,
+    acting: ActingServiceDep,
 ) -> BulkAddResponse:
-    return await _run_bulk(collection_id, body, auth, use_case, dry_run=False)
+    return await _run_bulk(collection_id, body, auth, use_case, dry_run=False, acting=acting)
 
 
 async def _run_bulk(
@@ -443,6 +534,7 @@ async def _run_bulk(
     use_case,
     *,
     dry_run: bool,
+    acting: str | None,
 ) -> BulkAddResponse:
     rows = [
         BulkAddRow(
@@ -463,6 +555,7 @@ async def _run_bulk(
         dry_run=dry_run,
         template_id=body.template_id,
         preview_id=body.preview_id,
+        acting_service=acting,
     )
     result = result_to_response(await use_case(cmd, auth=auth))
     return bulk_add_result_to_response(result)

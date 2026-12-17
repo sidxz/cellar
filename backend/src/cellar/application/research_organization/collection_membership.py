@@ -23,6 +23,7 @@ from cellar.application.shared.molecule_resolver import (
 from cellar.application.shared.query import Query
 from cellar.application.shared.unit_of_work import UnitOfWork
 from cellar.domain.research_organization.events import CollectionMembersChanged
+from cellar.domain.research_organization.management import CollectionManagedElsewhereError
 from cellar.domain.research_organization.repository import CollectionRepository
 from cellar.domain.shared.errors import DomainError, NotFoundError
 
@@ -51,6 +52,9 @@ class AddMoleculesToCollectionCommand(Command):
     collection_id: uuid.UUID
     refs: list[MoleculeReference]
     added_by: uuid.UUID
+    # The realm app making the call (verified X-Service-Token); a managed collection refuses
+    # everyone else.
+    acting_service: str | None = None
 
 
 class AddMoleculesToCollection:
@@ -80,6 +84,10 @@ class AddMoleculesToCollection:
             )
             if collection is None:
                 return Failure(NotFoundError("Collection", str(input.collection_id)))
+            try:
+                collection.ensure_writable_by(input.acting_service)
+            except CollectionManagedElsewhereError as e:
+                return Failure(e)
 
             resolved, unresolved = await self._resolver.resolve(input.workspace_id, input.refs)
 
@@ -130,6 +138,9 @@ class RemoveMoleculesFromCollectionCommand(Command):
     workspace_id: uuid.UUID
     collection_id: uuid.UUID
     molecule_ids: list[uuid.UUID]
+    # The realm app making the call (verified X-Service-Token); a managed collection refuses
+    # everyone else.
+    acting_service: str | None = None
 
 
 class RemoveMoleculesFromCollection:
@@ -157,6 +168,10 @@ class RemoveMoleculesFromCollection:
             )
             if collection is None:
                 return Failure(NotFoundError("Collection", str(input.collection_id)))
+            try:
+                collection.ensure_writable_by(input.acting_service)
+            except CollectionManagedElsewhereError as e:
+                return Failure(e)
 
             removed_count = await self._collection_repo.remove_molecules(
                 input.workspace_id, input.collection_id, input.molecule_ids

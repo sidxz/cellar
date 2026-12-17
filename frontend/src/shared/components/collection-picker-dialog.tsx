@@ -192,11 +192,17 @@ export function CollectionPickerDialog({
                   </SelectTrigger>
                   <SelectContent>
                     {collections?.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
+                      // Another app (e.g. DAIKON) keeps a managed collection's members.
+                      <SelectItem key={c.id} value={c.id} disabled={Boolean(c.managed_by)}>
                         {c.name}
                         <span className="ml-2 text-xs text-muted-foreground">
                           ({c.molecule_count})
                         </span>
+                        {c.managed_by && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            Locked by {c.managed_label ?? c.managed_by}
+                          </span>
+                        )}
                       </SelectItem>
                     ))}
                   </SelectContent>
