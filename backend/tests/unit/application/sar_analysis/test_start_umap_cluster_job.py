@@ -71,9 +71,15 @@ class _FakeCompute:
         existing: UmapResult,
         picker: str,
         picker_params: dict[str, Any],
+        workspace_id: UUID,
     ) -> UmapResult:
         self.pick_only_calls.append(
-            {"existing": existing, "picker": picker, "picker_params": picker_params}
+            {
+                "existing": existing,
+                "picker": picker,
+                "picker_params": picker_params,
+                "workspace_id": workspace_id,
+            }
         )
         return UmapResult(
             points=existing.points,

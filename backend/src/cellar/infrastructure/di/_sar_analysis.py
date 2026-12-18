@@ -11,7 +11,7 @@ Wires:
 - ``StartScaffoldTreeJob`` / ``GetScaffoldTreeJob`` / ``CancelScaffoldTreeJob``
 - ``MorganFingerprintLoader``        — lean session-per-call FP reader
 - ``UmapEmbedder``                   — thin umap-learn wrapper (Singleton)
-- ``ButinaClusterer``                — Singleton (threshold=0.4)
+- ``ButinaClusterer``                — Singleton (DEFAULT_CLUSTER_THRESHOLD)
 - ``MaxMinPickerAdapter``            — Singleton (seed=42)
 - ``UmapJobRepository``             — SQLAlchemy impl, per-resolve session
 - ``ComputeUmapCluster``            — per-resolve (holds loader + embedder + clusterer)
@@ -38,6 +38,7 @@ from cellar.application.sar_analysis.cancel_activity_projection import CancelAct
 from cellar.application.sar_analysis.cancel_decomposition_run import CancelDecompositionRun
 from cellar.application.sar_analysis.cancel_scaffold_tree_job import CancelScaffoldTreeJob
 from cellar.application.sar_analysis.cancel_umap_cluster_job import CancelUmapClusterJob
+from cellar.application.sar_analysis.compute_clusters import ComputeClusters
 from cellar.application.sar_analysis.compute_mcs import ComputeMcs
 from cellar.application.sar_analysis.compute_umap_cluster import ComputeUmapCluster
 from cellar.application.sar_analysis.decomposition_assignments import (
@@ -80,6 +81,7 @@ from cellar.application.sar_analysis.start_umap_cluster_job import (
 )
 from cellar.application.screening.molecule_activity_service import MoleculeActivityService
 from cellar.application.shared.mark_job_failed import MarkJobFailed
+from cellar.domain.sar_analysis.cluster_types import DEFAULT_CLUSTER_THRESHOLD
 from cellar.infrastructure.persistence.sqlalchemy.chemical_registration.molecule_repository import (  # noqa: E501
     SQLAlchemyMoleculeRepository,
 )
@@ -447,7 +449,9 @@ def register_sar_analysis(container: Container) -> None:
 
     # Singletons — pure computation wrappers, no session state.
     container.define(UmapEmbedder, Singleton(UmapEmbedder))
-    container.define(ButinaClusterer, Singleton(lambda: ButinaClusterer(threshold=0.4)))
+    container.define(
+        ButinaClusterer, Singleton(lambda: ButinaClusterer(threshold=DEFAULT_CLUSTER_THRESHOLD))
+    )
     container.define(MaxMinPickerAdapter, Singleton(lambda: MaxMinPickerAdapter(seed=42)))
 
     # MorganFingerprintLoader — per-resolve, creates a fresh session per load_morgan call.
@@ -474,6 +478,16 @@ def register_sar_analysis(container: Container) -> None:
         )
 
     container.define(ComputeUmapCluster, _compute_umap)
+
+    # ComputeClusters — per-resolve (same loader lifecycle as ComputeUmapCluster).
+    # No embedder, no job repository, no orchestrator: it always answers inline.
+    def _compute_clusters(c: Container) -> ComputeClusters:
+        return ComputeClusters(
+            fingerprint_loader=c[MorganFingerprintLoader],
+            clusterer=c[ButinaClusterer],
+        )
+
+    container.define(ComputeClusters, _compute_clusters)
 
     # RunUmapCluster — in-process runner the Temporal activity wraps.
     # A single UoW is shared by the runner and its repo so both operate within

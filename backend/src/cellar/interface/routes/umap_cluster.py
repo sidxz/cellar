@@ -27,6 +27,7 @@ from cellar.application.sar_analysis.get_umap_cluster_job import (
 from cellar.application.sar_analysis.start_umap_cluster_job import (
     StartUmapClusterJobInput,
 )
+from cellar.domain.sar_analysis.cluster_types import DEFAULT_CLUSTER_THRESHOLD
 from cellar.domain.sar_analysis.umap_job import UmapJob
 from cellar.domain.sar_analysis.umap_types import UmapResult
 from cellar.interface.dependencies import AuthDep
@@ -60,8 +61,8 @@ class StartUmapClusterBody(BaseModel):
 
     ``threshold`` is the Butina cluster threshold (Tanimoto distance) that always
     drives the per-compound cluster coloring on the scatter, regardless of picker.
-    Defaults to 0.4 when omitted. When ``picker=butina``, this same threshold
-    also drives the medoid picks (single source of truth).
+    Defaults to ``DEFAULT_CLUSTER_THRESHOLD`` when omitted. When ``picker=butina``,
+    this same threshold also drives the medoid picks (single source of truth).
     """
 
     collection_id: UUID | None = None
@@ -214,9 +215,9 @@ async def start_umap_cluster(
 
     # `threshold` is always part of picker_params — it drives the Butina coloring
     # for both picker modes. When picker=butina it ALSO drives the medoid picks.
-    # When omitted by the caller, server default is 0.4 (chemistry convention
-    # for ECFP4-like fingerprints).
-    cluster_threshold = body.threshold if body.threshold is not None else 0.4
+    # When omitted by the caller the server default applies — one shared
+    # constant, so this route and /sar/clusters cannot drift apart.
+    cluster_threshold = body.threshold if body.threshold is not None else DEFAULT_CLUSTER_THRESHOLD
     picker_params: dict = (
         {"n": body.n, "threshold": cluster_threshold}
         if body.picker == "maxmin"

@@ -14,6 +14,7 @@ from uuid import UUID
 
 import numpy as np
 
+from cellar.domain.sar_analysis.cluster_types import DEFAULT_CLUSTER_THRESHOLD
 from cellar.domain.sar_analysis.umap_types import (
     ClusterAssignment,
     RepresentativePick,
@@ -27,10 +28,13 @@ class ComputeUmapClusterInput:
     molecule_ids: list[UUID]
     picker: str  # "maxmin" | "butina"
     picker_params: dict[str, Any]
+    #: Scopes the fingerprint load. The ids may come straight from a request
+    #: body, so this is where a molecule the caller does not own falls out.
+    workspace_id: UUID
 
 
 class FingerprintLoader(Protocol):
-    async def load_morgan(self, ids: Iterable[UUID]) -> dict[UUID, Any]: ...
+    async def load_morgan(self, ids: Iterable[UUID], *, workspace_id: UUID) -> dict[UUID, Any]: ...
 
 
 class Embedder(Protocol):
@@ -74,7 +78,9 @@ class ComputeUmapCluster:
         self._maxmin = maxmin_picker
 
     async def execute(self, payload: ComputeUmapClusterInput) -> UmapResult:
-        loaded = await self._loader.load_morgan(payload.molecule_ids)
+        loaded = await self._loader.load_morgan(
+            payload.molecule_ids, workspace_id=payload.workspace_id
+        )
         ordered_ids = [i for i in payload.molecule_ids if i in loaded]
         skipped = [i for i in payload.molecule_ids if i not in loaded]
         if not ordered_ids:
@@ -97,7 +103,9 @@ class ComputeUmapCluster:
         # Always cluster (used for coloring even when picker=maxmin). The
         # cluster threshold is also a chemist knob — for MaxMin it controls
         # the color partition; for Butina it controls the picks too.
-        cluster_threshold = float(payload.picker_params.get("threshold", 0.4))
+        cluster_threshold = float(
+            payload.picker_params.get("threshold", DEFAULT_CLUSTER_THRESHOLD)
+        )
         cluster_ids, medoid_indices = self._clusterer.cluster(fps, threshold=cluster_threshold)
 
         # Pick.
@@ -139,6 +147,7 @@ class ComputeUmapCluster:
         existing: UmapResult,
         picker: str,
         picker_params: dict[str, Any],
+        workspace_id: UUID,
     ) -> UmapResult:
         """Re-run the picker against a cached UMAP+cluster result.
 
@@ -158,7 +167,7 @@ class ComputeUmapCluster:
 
         if picker == "maxmin":
             # Need real FPs for Tanimoto distance — load by ID.
-            loaded = await self._loader.load_morgan(ordered_ids)
+            loaded = await self._loader.load_morgan(ordered_ids, workspace_id=workspace_id)
             fps = [loaded[i] for i in ordered_ids if i in loaded]
             if len(fps) != len(ordered_ids):
                 # FP availability shifted since the cache was built — fall back

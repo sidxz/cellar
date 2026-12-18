@@ -15,6 +15,7 @@ from cellar.application.sar_analysis.compute_umap_cluster import (
 )
 from cellar.application.sar_analysis.repositories import UmapJobRepository
 from cellar.application.shared.unit_of_work import UnitOfWork
+from cellar.domain.sar_analysis.cluster_types import DEFAULT_CLUSTER_THRESHOLD
 from cellar.domain.sar_analysis.umap_job import UmapJob
 from cellar.domain.sar_analysis.umap_types import UmapResult
 
@@ -84,7 +85,7 @@ class StartUmapClusterJob:
         # set + same Butina threshold, reuse its UMAP coords + cluster
         # assignments and only re-run the picker. Skips the expensive UMAP step
         # when chemists scrub N or switch picker mode at the same threshold.
-        threshold = float(payload.picker_params.get("threshold", 0.4))
+        threshold = float(payload.picker_params.get("threshold", DEFAULT_CLUSTER_THRESHOLD))
         async with self._uow:
             partial = await self._repo.find_compatible_for_pick(
                 workspace_id=payload.workspace_id,
@@ -103,6 +104,7 @@ class StartUmapClusterJob:
                     existing=partial.result,
                     picker=payload.picker,
                     picker_params=payload.picker_params,
+                    workspace_id=payload.workspace_id,
                 )
             except RuntimeError:
                 # FP availability shifted since the cache was built — fall
@@ -131,6 +133,7 @@ class StartUmapClusterJob:
                     molecule_ids=payload.molecule_ids,
                     picker=payload.picker,
                     picker_params=payload.picker_params,
+                    workspace_id=payload.workspace_id,
                 )
             )
             job = UmapJob.create(
